@@ -1304,7 +1304,7 @@ export function AdminDashboard({
               <h2 className="text-sm font-semibold text-slate-900">Ubah Password Admin</h2>
             </div>
             <p className="mt-1 text-xs text-slate-500">
-              Password disimpan dalam format hash scrypt di server. Jika menggunakan environment variable ADMIN_PASSWORD_HASH, ubah melalui konfigurasi Secrets.
+              Password default awal adalah <span className="font-mono font-semibold text-slate-700">2011</span> dan dapat diubah kapan saja di sini (disimpan sebagai hash scrypt di server). Jika menggunakan environment variable ADMIN_PASSWORD_HASH, ubah melalui konfigurasi Secrets.
             </p>
 
             <form onSubmit={handleChangePassword} className="mt-4 space-y-3">

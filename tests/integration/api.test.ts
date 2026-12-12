@@ -58,7 +58,7 @@ describe('adm 2027 API Integration Tests (Walsan & Admin)', () => {
     expect(writeBlockRes.status).toBe(403);
   });
 
-  it('blocks unauthenticated Admin access and enforces passcode setup + login flow', async () => {
+  it('blocks unauthenticated Admin access and enforces default passcode 2011 login + change-password flow', async () => {
     const unauthStudents = await request(app).get('/api/admin/students');
     expect(unauthStudents.status).toBe(401);
 
@@ -69,19 +69,13 @@ describe('adm 2027 API Integration Tests (Walsan & Admin)', () => {
 
     const statusBefore = await request(app).get('/api/admin/auth-status');
     expect(statusBefore.status).toBe(200);
-    expect(statusBefore.body.needsSetup).toBe(true);
+    expect(statusBefore.body.needsSetup).toBe(false);
 
+    // Initial setup endpoint must be rejected since default passcode is already active
     const setupRes = await request(app)
       .post('/api/admin/setup')
-      .send({ passcode: '2011' });
-    expect(setupRes.status).toBe(201);
-    expect(typeof setupRes.body.token).toBe('string');
-
-    // Second setup attempt must be rejected
-    const duplicateSetup = await request(app)
-      .post('/api/admin/setup')
       .send({ passcode: '9999' });
-    expect(duplicateSetup.status).toBe(409);
+    expect(setupRes.status).toBe(409);
 
     // Wrong password rejected
     const badLogin = await request(app)
@@ -89,12 +83,31 @@ describe('adm 2027 API Integration Tests (Walsan & Admin)', () => {
       .send({ passcode: 'wrong' });
     expect(badLogin.status).toBe(401);
 
-    // Valid password succeeds
+    // Default password 2011 succeeds immediately
     const goodLogin = await request(app)
       .post('/api/admin/login')
       .send({ passcode: '2011' });
     expect(goodLogin.status).toBe(200);
     adminToken = goodLogin.body.token;
+
+    // Change password from 2011 -> 2027 and verify
+    const changeRes = await request(app)
+      .post('/api/admin/change-password')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ currentPasscode: '2011', newPasscode: '2027' });
+    expect(changeRes.status).toBe(200);
+    expect(changeRes.body.updated).toBe(true);
+
+    const oldLogin = await request(app)
+      .post('/api/admin/login')
+      .send({ passcode: '2011' });
+    expect(oldLogin.status).toBe(401);
+
+    const newLogin = await request(app)
+      .post('/api/admin/login')
+      .send({ passcode: '2027' });
+    expect(newLogin.status).toBe(200);
+    adminToken = newLogin.body.token;
   });
 
   it('allows authenticated Admin to update JAN-JUNI SPP and customize UI config', async () => {

@@ -76,17 +76,14 @@ function writeStoredAuth(passwordHash: string): void {
   fs.writeFileSync(getAuthFile(), JSON.stringify(payload, null, 2), 'utf-8');
 }
 
+export const DEFAULT_ADMIN_PASSCODE = '2011';
+
 export function isEnvPasscodeConfigured(): boolean {
   return Boolean(process.env.ADMIN_PASSWORD_HASH?.trim() || process.env.ADMIN_PASSCODE?.trim());
 }
 
 export function getAuthStatus(): { needsSetup: boolean; envPasscodeActive: boolean } {
-  const envActive = isEnvPasscodeConfigured();
-  if (envActive) {
-    return { needsSetup: false, envPasscodeActive: true };
-  }
-  const stored = readStoredAuth();
-  return { needsSetup: stored === null, envPasscodeActive: false };
+  return { needsSetup: false, envPasscodeActive: isEnvPasscodeConfigured() };
 }
 
 function timingSafeEqualString(aStr: string, bStr: string): boolean {
@@ -114,18 +111,14 @@ export function verifyAdminPasscode(passcode: string): boolean {
   }
 
   const stored = readStoredAuth();
-  if (!stored) return false;
+  if (!stored) {
+    return timingSafeEqualString(passcode, DEFAULT_ADMIN_PASSCODE);
+  }
   return verifyScryptHash(passcode, stored.passwordHash);
 }
 
-export function setupInitialAdminPasscode(passcode: string): boolean {
-  const status = getAuthStatus();
-  if (!status.needsSetup) {
-    return false;
-  }
-  const hash = hashPasscode(passcode);
-  writeStoredAuth(hash);
-  return true;
+export function setupInitialAdminPasscode(_passcode: string): boolean {
+  return false;
 }
 
 export function updateAdminPasscode(newPasscode: string): boolean {
