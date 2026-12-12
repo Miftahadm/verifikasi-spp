@@ -1,0 +1,135 @@
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+import request from 'supertest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createApp } from '../../server/app.ts';
+import { clearSheetsCache } from '../../server/services/sheetsService.ts';
+
+describe('adm 2027 API Integration Tests (Walsan & Admin)', () => {
+  let tmpDir: string;
+  let app: ReturnType<typeof createApp>;
+  let adminToken: string;
+
+  beforeAll(() => {
+    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'adm2027-test-'));
+    process.env.ADM_DATA_DIR = tmpDir;
+    clearSheetsCache();
+    app = createApp();
+  });
+
+  afterAll(() => {
+    clearSheetsCache();
+    delete process.env.ADM_DATA_DIR;
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  });
+
+  it('returns healthy status and initial public UI config', async () => {
+    const healthRes = await request(app).get('/api/health');
+    expect(healthRes.status).toBe(200);
+    expect(healthRes.body.ok).toBe(true);
+
+    const cfgRes = await request(app).get('/api/config');
+    expect(cfgRes.status).toBe(200);
+    expect(cfgRes.body.appName).toBe('adm 2027');
+    expect(cfgRes.body.contactWhatsapp).toBe('6281532920683');
+    expect(cfgRes.body.quickActions[1].label).toBe('Konfirmasi Staf Adm');
+  });
+
+  it('enforces strictly Read-Only Walsan BSI search and rejects write methods', async () => {
+    const badRes = await request(app).get('/api/walsan/search?bsi=12');
+    expect(badRes.status).toBe(400);
+
+    const notFoundRes = await request(app).get('/api/walsan/search?bsi=99999999999');
+    expect(notFoundRes.status).toBe(404);
+
+    const foundRes = await request(app).get('/api/walsan/search?bsi=00220111120');
+    expect(foundRes.status).toBe(200);
+    expect(foundRes.body.student.nama).toBe('Farel Athalizz Calief');
+    expect(foundRes.body.student.bsi).toBe('00220111120');
+    expect(foundRes.body.student.jumlahNunggak).toBe('0');
+    expect(foundRes.body.student.sppSudahDibayarkanKet).toBe('Juli (6) - Desember');
+    expect(foundRes.body.student).not.toHaveProperty('wa');
+
+    const writeBlockRes = await request(app)
+      .post('/api/walsan/search')
+      .send({ bsi: '00220111120' });
+    expect(writeBlockRes.status).toBe(403);
+  });
+
+  it('blocks unauthenticated Admin access and enforces passcode setup + login flow', async () => {
+    const unauthStudents = await request(app).get('/api/admin/students');
+    expect(unauthStudents.status).toBe(401);
+
+    const unauthPatch = await request(app)
+      .patch('/api/admin/students/00220111120/payments')
+      .send({ payments: { JAN: '2027.01.10' } });
+    expect(unauthPatch.status).toBe(401);
+
+    const statusBefore = await request(app).get('/api/admin/auth-status');
+    expect(statusBefore.status).toBe(200);
+    expect(statusBefore.body.needsSetup).toBe(true);
+
+    const setupRes = await request(app)
+      .post('/api/admin/setup')
+      .send({ passcode: '2011' });
+    expect(setupRes.status).toBe(201);
+    expect(typeof setupRes.body.token).toBe('string');
+
+    // Second setup attempt must be rejected
+    const duplicateSetup = await request(app)
+      .post('/api/admin/setup')
+      .send({ passcode: '9999' });
+    expect(duplicateSetup.status).toBe(409);
+
+    // Wrong password rejected
+    const badLogin = await request(app)
+      .post('/api/admin/login')
+      .send({ passcode: 'wrong' });
+    expect(badLogin.status).toBe(401);
+
+    // Valid password succeeds
+    const goodLogin = await request(app)
+      .post('/api/admin/login')
+      .send({ passcode: '2011' });
+    expect(goodLogin.status).toBe(200);
+    adminToken = goodLogin.body.token;
+  });
+
+  it('allows authenticated Admin to update JAN-JUNI SPP and customize UI config', async () => {
+    const patchRes = await request(app)
+      .patch('/api/admin/students/00220111120/payments')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        payments: {
+          JAN: '2027.01.15',
+          FEB: '2027.02.14',
+        },
+      });
+
+    expect(patchRes.status).toBe(200);
+    expect(patchRes.body.student.payments.JAN).toBe('2027.01.15');
+    expect(patchRes.body.student.payments.FEB).toBe('2027.02.14');
+
+    // Verify Walsan search immediately reflects the Admin write
+    const walsanVerify = await request(app).get('/api/walsan/search?bsi=00220111120');
+    expect(walsanVerify.status).toBe(200);
+    expect(walsanVerify.body.student.payments.JAN).toBe('2027.01.15');
+    expect(walsanVerify.body.student.payments.FEB).toBe('2027.02.14');
+
+    // Update UI config and verify public config endpoint reflects update
+    const cfgPut = await request(app)
+      .put('/api/admin/config')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        appName: 'adm 2027 Custom',
+        buttonLayout: 'grid-cards',
+      });
+    expect(cfgPut.status).toBe(200);
+    expect(cfgPut.body.config.appName).toBe('adm 2027 Custom');
+    expect(cfgPut.body.config.buttonLayout).toBe('grid-cards');
+
+    const cfgPublic = await request(app).get('/api/config');
+    expect(cfgPublic.body.appName).toBe('adm 2027 Custom');
+  });
+});

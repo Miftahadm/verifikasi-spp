@@ -1,0 +1,100 @@
+import fs from 'fs';
+import path from 'path';
+import { describe, expect, it } from 'vitest';
+import { MemoryCache } from '../../server/services/cache.ts';
+import {
+  columnIndexToLetter,
+  countPaidTargetMonths,
+  isBeasiswaStudent,
+  isMonthSettled,
+  normalizeBsi,
+  parseCsvMatrix,
+  parseMatrixToRecords,
+} from '../../server/services/csvParser.ts';
+
+describe('Google Sheets & CSV Parser Unit Tests', () => {
+  it('parses quoted commas, escaped quotes, and multiline cells accurately', () => {
+    const sampleCsv = [
+      'Kelas,BSI,REK. BSIVA,NAMA ,WA,JAN,FEB',
+      'VII A,00220111120,00224511120,"Farel, Jr.","6282155514344\n",2027.01.05,',
+      'VII B,00220111093,00224511093,Kelvin,,LILLAH,-',
+    ].join('\n');
+
+    const matrix = parseCsvMatrix(sampleCsv);
+    expect(matrix).toHaveLength(3);
+    expect(matrix[1][3]).toBe('Farel, Jr.');
+    expect(matrix[1][4]).toBe('6282155514344\n');
+
+    const parsed = parseMatrixToRecords(matrix);
+    expect(parsed.students).toHaveLength(2);
+    expect(parsed.students[0].bsi).toBe('00220111120');
+    expect(parsed.students[0].payments.JAN).toBe('2027.01.05');
+    expect(parsed.students[0].payments.FEB).toBe('');
+    expect(parsed.students[1].payments.JAN).toBe('LILLAH');
+    expect(isMonthSettled(parsed.students[1].payments.JAN)).toBe(true);
+    expect(isMonthSettled(parsed.students[1].payments.FEB)).toBe(false);
+  });
+
+  it('parses the full production SPP CSV dataset without trailing empty rows', () => {
+    const csvPath = path.resolve(process.cwd(), 'public', 'assets', 'aistudio', 'BAYAR_SPP_99d9153f');
+    const content = fs.readFileSync(csvPath, 'utf-8');
+    const matrix = parseCsvMatrix(content);
+    const parsed = parseMatrixToRecords(matrix);
+
+    expect(parsed.students.length).toBeGreaterThan(400);
+    const farel = parsed.students.find((s) => s.bsi === '00220111120');
+    expect(farel).toBeDefined();
+    expect(farel?.nama).toBe('Farel Athalizz Calief');
+    expect(farel?.kelas).toBe('VII A Ikhwan');
+    expect(farel?.rowIndex).toBe(2);
+
+    const kelvin = parsed.students.find((s) => s.bsi === '00220111093');
+    expect(kelvin?.payments.JAN).toBe('2026/12/10');
+    expect(countPaidTargetMonths(kelvin!)).toBe(1);
+  });
+
+  it('normalizes BSI numbers, converts A1 column letters, and detects beasiswa', () => {
+    expect(normalizeBsi(' 0022 0111 120 ')).toBe('00220111120');
+    expect(columnIndexToLetter(0)).toBe('A');
+    expect(columnIndexToLetter(25)).toBe('Z');
+    expect(columnIndexToLetter(26)).toBe('AA');
+    expect(columnIndexToLetter(30)).toBe('AE');
+
+    const fakeStudent = {
+      rowIndex: 10,
+      kelas: 'VIII A',
+      bsi: '00220111001',
+      rekBsiva: '',
+      nama: 'Test Santri',
+      sppNominal: 'yatim',
+      jumlahNunggak: '0',
+      tunggakanSampaiJuni: '0',
+      tagihanSpp: '0',
+      sppSudahDibayarkan: '',
+      sppSudahDibayarkanKet: 'TA.2026/2027 (12) - Juli 2026',
+      nunggakBulanCount: 0,
+      kodeStatus: 'YATIM',
+      sudahHer: 'Sudah',
+      saldoCashless: '0',
+      nis: '',
+      nisn: '',
+      wa: '',
+      payments: { JAN: '', FEB: '', MAR: '', APR: '', MEI: '', JUNI: '' },
+      semesterGanjil: { 'JULI 2026': '', AGUST: '', SEPT: '', OKT: '', NOV: '', DES: '' },
+    };
+    expect(isBeasiswaStudent(fakeStudent)).toBe(true);
+  });
+
+  it('handles MemoryCache TTL expiration and invalidation', async () => {
+    const cache = new MemoryCache(50);
+    cache.set('k1', { count: 42 });
+    expect(cache.get<{ count: number }>('k1')).toEqual({ count: 42 });
+
+    await new Promise((r) => setTimeout(r, 70));
+    expect(cache.get('k1')).toBeNull();
+
+    cache.set('k2', 'hello', 5000);
+    cache.invalidate('k2');
+    expect(cache.get('k2')).toBeNull();
+  });
+});

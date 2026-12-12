@@ -1,0 +1,27 @@
+# ADM 2027 — Engineering Rules & Architecture Constitution
+
+## Core Stack & Strictness
+- Language: TypeScript (`strict: true`, no `any`, explicit return types on exported functions and API handlers).
+- Styling: Tailwind CSS v4 (`@import "tailwindcss";` in `src/index.css`). No inline style blocks unless strictly dynamic (e.g., CSS custom properties) and no separate legacy CSS files.
+- Architecture: Modular separation between:
+  - `server/` (Express routes, Google Sheets API v4 client, in-memory TTL cache, scrypt admin auth, Sentry + Telegram monitoring)
+  - `src/types/` (shared domain interfaces for Santri, SPP months JAN–JUNI, AppConfig, API responses)
+  - `src/components/` (Walsan search interface, Student result card, Admin dashboard, UI customizer, PWA install & offline indicator)
+  - `src/hooks/` (PWA install, online status, debounced search)
+  - `tests/` (Vitest unit & integration tests, Playwright E2E specs)
+
+## Security & Secrets Rules (Non-Negotiable)
+- NEVER hardcode Google Service Account private keys, API keys, Sentry DSNs, Telegram webhook URLs, or plaintext admin passwords in source files.
+- All sensitive credentials MUST be read exclusively from `process.env` on the server (`server/`). Never expose private credentials via `VITE_*` variables.
+- Walsan routes (`/api/walsan/*`) MUST remain strictly Read-Only (`GET` only) and must never return bulk student directories or mutate spreadsheet data.
+- Admin mutations (`PATCH`, `PUT`, `POST`) MUST verify a server-signed `Authorization: Bearer` token on every request.
+- Passwords MUST be hashed with Node's `crypto.scryptSync` + per-hash salt and compared using `crypto.timingSafeEqual`.
+
+## Error Handling & Monitoring
+- Centralize Express error handling in a dedicated middleware (`server/middleware/errorHandler.ts`).
+- Report fatal server exceptions and unhandled client errors to Sentry (when `SENTRY_DSN` / `VITE_SENTRY_DSN` is configured) and dispatch instant Telegram webhook alerts for critical 5xx server failures.
+- Never swallow errors silently; log structured context without leaking secrets or PII.
+
+## Data & Caching
+- Use Google Sheets API v4 as the primary remote store when configured, backed by an in-memory TTL cache (`server/services/cache.ts`) to respect rate limits and keep Walsan search latency low.
+- Fall back gracefully to the local CSV dataset (`public/assets/aistudio/BAYAR_SPP_99d9153f`) and local JSON persistence when external Google credentials are not yet configured.

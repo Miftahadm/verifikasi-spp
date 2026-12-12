@@ -1,0 +1,1177 @@
+import {
+  Activity,
+  Bell,
+  Check,
+  CheckCircle2,
+  Database,
+  Edit3,
+  KeyRound,
+  LayoutGrid,
+  LogOut,
+  Plus,
+  RefreshCw,
+  Save,
+  Search,
+  Trash2,
+  Upload,
+  X,
+} from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
+import {
+  SPP_TARGET_MONTHS,
+  type AdminStatsSummary,
+  type AdminStudentsResponse,
+  type AppConfig,
+  type ButtonLayoutMode,
+  type MonitoringStatusResponse,
+  type MonthlyPayments,
+  type QuickActionItem,
+  type SantriRecord,
+} from '../types/adm.ts';
+import { BrandMark } from './BrandMark.tsx';
+
+interface AdminDashboardProps {
+  token: string;
+  config: AppConfig;
+  onConfigUpdated: (nextConfig: AppConfig) => void;
+  onLogout: () => void;
+}
+
+type AdminTab = 'students' | 'appearance' | 'monitoring';
+
+const PAGE_SIZE = 25;
+
+function todaySheetFormat(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}.${m}.${d}`;
+}
+
+function isSettled(val: string): boolean {
+  const cleaned = val.trim();
+  return cleaned.length > 0 && cleaned !== '-';
+}
+
+export function AdminDashboard({
+  token,
+  config,
+  onConfigUpdated,
+  onLogout,
+}: AdminDashboardProps) {
+  const [activeTab, setActiveTab] = useState<AdminTab>('students');
+
+  // Students & stats state
+  const [students, setStudents] = useState<SantriRecord[]>([]);
+  const [classes, setClasses] = useState<string[]>([]);
+  const [stats, setStats] = useState<AdminStatsSummary | null>(null);
+  const [loadingStudents, setLoadingStudents] = useState(true);
+  const [syncing, setSyncing] = useState(false);
+
+  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedClass, setSelectedClass] = useState('all');
+  const [selectedStatus, setSelectedStatus] = useState('all');
+  const [page, setPage] = useState(1);
+
+  // Payment editor modal state
+  const [editingStudent, setEditingStudent] = useState<SantriRecord | null>(null);
+  const [paymentDraft, setPaymentDraft] = useState<MonthlyPayments>({
+    JAN: '',
+    FEB: '',
+    MAR: '',
+    APR: '',
+    MEI: '',
+    JUNI: '',
+  });
+  const [savingPayment, setSavingPayment] = useState(false);
+
+  // Appearance customization state
+  const [draftConfig, setDraftConfig] = useState<AppConfig>(config);
+  const [savingConfig, setSavingConfig] = useState(false);
+
+  // Monitoring & Password state
+  const [monitoring, setMonitoring] = useState<MonitoringStatusResponse | null>(null);
+  const [testingAlert, setTestingAlert] = useState(false);
+  const [currentPasscode, setCurrentPasscode] = useState('');
+  const [newPasscode, setNewPasscode] = useState('');
+  const [savingPassword, setSavingPassword] = useState(false);
+
+  // Shared feedback banner
+  const [notice, setNotice] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+  useEffect(() => {
+    setDraftConfig(config);
+  }, [config]);
+
+  const authHeaders = useMemo(
+    () => ({
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    }),
+    [token]
+  );
+
+  const fetchStudents = useCallback(async () => {
+    setLoadingStudents(true);
+    try {
+      const params = new URLSearchParams();
+      if (searchQuery.trim()) params.set('q', searchQuery.trim());
+      if (selectedClass !== 'all') params.set('kelas', selectedClass);
+      if (selectedStatus !== 'all') params.set('status', selectedStatus);
+
+      const res = await fetch(`/api/admin/students?${params.toString()}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+
+      if (res.status === 401) {
+        onLogout();
+        return;
+      }
+
+      const data = (await res.json()) as AdminStudentsResponse & { error?: string };
+      if (!res.ok) {
+        setNotice({ type: 'error', text: data.error || 'Gagal memuat data santri.' });
+        return;
+      }
+
+      setStudents(data.students);
+      setClasses(data.classes);
+      setStats(data.stats);
+      setPage(1);
+    } catch {
+      setNotice({ type: 'error', text: 'Gagal menghubungi server untuk memuat data.' });
+    } finally {
+      setLoadingStudents(false);
+    }
+  }, [token, searchQuery, selectedClass, selectedStatus, onLogout]);
+
+  const fetchMonitoring = useCallback(async () => {
+    try {
+      const res = await fetch('/api/admin/monitoring', {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (res.status === 401) {
+        onLogout();
+        return;
+      }
+      if (res.ok) {
+        const data = (await res.json()) as MonitoringStatusResponse;
+        setMonitoring(data);
+      }
+    } catch {
+      // Ignore transient monitoring fetch errors
+    }
+  }, [token, onLogout]);
+
+  useEffect(() => {
+    void fetchStudents();
+  }, [fetchStudents]);
+
+  useEffect(() => {
+    if (activeTab === 'monitoring') {
+      void fetchMonitoring();
+    }
+  }, [activeTab, fetchMonitoring]);
+
+  async function handleSyncCache() {
+    setSyncing(true);
+    setNotice(null);
+    try {
+      const res = await fetch('/api/admin/sync', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (res.status === 401) {
+        onLogout();
+        return;
+      }
+      const data = (await res.json()) as {
+        synced?: boolean;
+        totalStudents?: number;
+        stats?: AdminStatsSummary;
+        error?: string;
+      };
+      if (!res.ok) {
+        setNotice({ type: 'error', text: data.error || 'Gagal sinkronisasi data.' });
+        return;
+      }
+      if (data.stats) setStats(data.stats);
+      await fetchStudents();
+      await fetchMonitoring();
+      setNotice({
+        type: 'success',
+        text: `Sinkronisasi selesai (${data.totalStudents ?? 0} data santri diperbarui).`,
+      });
+    } catch {
+      setNotice({ type: 'error', text: 'Gagal melakukan sinkronisasi Google Sheets.' });
+    } finally {
+      setSyncing(false);
+    }
+  }
+
+  function openPaymentEditor(student: SantriRecord) {
+    setEditingStudent(student);
+    setPaymentDraft({ ...student.payments });
+  }
+
+  async function handleSavePayments(e: FormEvent) {
+    e.preventDefault();
+    if (!editingStudent) return;
+    setSavingPayment(true);
+    setNotice(null);
+
+    try {
+      const res = await fetch(
+        `/api/admin/students/${encodeURIComponent(editingStudent.bsi)}/payments`,
+        {
+          method: 'PATCH',
+          headers: authHeaders,
+          body: JSON.stringify({ payments: paymentDraft }),
+        }
+      );
+
+      if (res.status === 401) {
+        onLogout();
+        return;
+      }
+
+      const data = (await res.json()) as {
+        student?: SantriRecord;
+        stats?: AdminStatsSummary;
+        error?: string;
+      };
+
+      if (!res.ok || !data.student) {
+        setNotice({ type: 'error', text: data.error || 'Gagal menyimpan pembaruan SPP.' });
+        return;
+      }
+
+      setStudents((prev) =>
+        prev.map((item) => (item.bsi === data.student?.bsi ? data.student : item))
+      );
+      if (data.stats) {
+        setStats(data.stats);
+      }
+      setEditingStudent(null);
+      setNotice({
+        type: 'success',
+        text: `Status SPP ${data.student.nama} (${data.student.bsi}) berhasil diperbarui.`,
+      });
+    } catch {
+      setNotice({ type: 'error', text: 'Kesalahan jaringan saat menyimpan status SPP.' });
+    } finally {
+      setSavingPayment(false);
+    }
+  }
+
+  function handleLogoFileUpload(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
+      setNotice({ type: 'error', text: 'Gunakan format PNG, JPG, atau WebP untuk logo.' });
+      return;
+    }
+    if (file.size > 500_000) {
+      setNotice({ type: 'error', text: 'Ukuran file logo maksimal 500 KB.' });
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        setDraftConfig((prev) => ({ ...prev, logoUrl: reader.result as string }));
+      }
+    };
+    reader.readAsDataURL(file);
+  }
+
+  function handleAddQuickAction() {
+    if (draftConfig.quickActions.length >= 6) return;
+    const item: QuickActionItem = {
+      id: `qa-${Date.now()}`,
+      label: 'Tautan Baru',
+      description: 'Keterangan singkat tautan',
+      url: 'https://',
+    };
+    setDraftConfig((prev) => ({
+      ...prev,
+      quickActions: [...prev.quickActions, item],
+    }));
+  }
+
+  function handleUpdateQuickAction(id: string, field: keyof QuickActionItem, value: string) {
+    setDraftConfig((prev) => ({
+      ...prev,
+      quickActions: prev.quickActions.map((qa) =>
+        qa.id === id ? { ...qa, [field]: value } : qa
+      ),
+    }));
+  }
+
+  function handleRemoveQuickAction(id: string) {
+    setDraftConfig((prev) => ({
+      ...prev,
+      quickActions: prev.quickActions.filter((qa) => qa.id !== id),
+    }));
+  }
+
+  async function handleSaveConfig(e: FormEvent) {
+    e.preventDefault();
+    setSavingConfig(true);
+    setNotice(null);
+
+    try {
+      const res = await fetch('/api/admin/config', {
+        method: 'PUT',
+        headers: authHeaders,
+        body: JSON.stringify(draftConfig),
+      });
+
+      if (res.status === 401) {
+        onLogout();
+        return;
+      }
+
+      const data = (await res.json()) as { config?: AppConfig; error?: string };
+      if (!res.ok || !data.config) {
+        setNotice({ type: 'error', text: data.error || 'Gagal menyimpan pengaturan tampilan.' });
+        return;
+      }
+
+      onConfigUpdated(data.config);
+      setNotice({
+        type: 'success',
+        text: 'Kustomisasi logo, deskripsi, dan tata letak tombol berhasil disimpan.',
+      });
+    } catch {
+      setNotice({ type: 'error', text: 'Kesalahan jaringan saat menyimpan konfigurasi UI.' });
+    } finally {
+      setSavingConfig(false);
+    }
+  }
+
+  async function handleTestTelegram() {
+    setTestingAlert(true);
+    setNotice(null);
+    try {
+      const res = await fetch('/api/admin/monitoring/test', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = (await res.json()) as {
+        telegramSent?: boolean;
+        telegramConfigured?: boolean;
+      };
+      if (data.telegramSent) {
+        setNotice({ type: 'success', text: 'Notifikasi uji coba berhasil dikirim ke Telegram.' });
+      } else if (!data.telegramConfigured) {
+        setNotice({
+          type: 'error',
+          text: 'TELEGRAM_WEBHOOK_URL belum dikonfigurasi di environment server.',
+        });
+      } else {
+        setNotice({ type: 'error', text: 'Pengiriman alert Telegram gagal. Periksa URL webhook.' });
+      }
+    } catch {
+      setNotice({ type: 'error', text: 'Gagal menguji webhook Telegram.' });
+    } finally {
+      setTestingAlert(false);
+    }
+  }
+
+  async function handleChangePassword(e: FormEvent) {
+    e.preventDefault();
+    setSavingPassword(true);
+    setNotice(null);
+    try {
+      const res = await fetch('/api/admin/change-password', {
+        method: 'POST',
+        headers: authHeaders,
+        body: JSON.stringify({ currentPasscode, newPasscode }),
+      });
+      const data = (await res.json()) as { updated?: boolean; error?: string };
+      if (!res.ok) {
+        setNotice({ type: 'error', text: data.error || 'Gagal mengganti password.' });
+        return;
+      }
+      setCurrentPasscode('');
+      setNewPasscode('');
+      setNotice({ type: 'success', text: 'Password admin berhasil diperbarui.' });
+    } catch {
+      setNotice({ type: 'error', text: 'Gagal memproses perubahan password.' });
+    } finally {
+      setSavingPassword(false);
+    }
+  }
+
+  const totalPages = Math.max(1, Math.ceil(students.length / PAGE_SIZE));
+  const paginatedStudents = students.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+
+  return (
+    <main className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6">
+      {/* Header & Admin Sub-Navigation */}
+      <div className="flex flex-col justify-between gap-4 border-b border-slate-200 pb-5 sm:flex-row sm:items-center">
+        <div>
+          <h1 className="text-xl font-semibold tracking-tight text-slate-900 sm:text-2xl">
+            Panel Manajemen Admin
+          </h1>
+          <p className="mt-1 text-xs text-slate-500">
+            Kelola pembayaran SPP bulanan (Jan–Jun), kustomisasi antarmuka Walsan, dan pemantauan sistem.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => void handleSyncCache()}
+            disabled={syncing}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 transition hover:border-teal-600 hover:text-teal-700 disabled:opacity-60"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${syncing ? 'animate-spin' : ''}`} />
+            <span>{syncing ? 'Menyinkronkan...' : 'Sync Data'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onLogout}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700 transition hover:bg-rose-100"
+          >
+            <LogOut className="h-3.5 w-3.5" />
+            <span>Keluar Admin</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Tabs */}
+      <div className="mt-5 flex flex-wrap gap-2 border-b border-slate-200">
+        <button
+          type="button"
+          onClick={() => setActiveTab('students')}
+          className={`inline-flex items-center gap-2 border-b-2 px-3 py-2.5 text-xs font-semibold transition ${
+            activeTab === 'students'
+              ? 'border-teal-700 text-teal-700'
+              : 'border-transparent text-slate-500 hover:text-slate-800'
+          }`}
+        >
+          <Database className="h-4 w-4" />
+          <span>Data & Input SPP (Jan–Jun)</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab('appearance')}
+          className={`inline-flex items-center gap-2 border-b-2 px-3 py-2.5 text-xs font-semibold transition ${
+            activeTab === 'appearance'
+              ? 'border-teal-700 text-teal-700'
+              : 'border-transparent text-slate-500 hover:text-slate-800'
+          }`}
+        >
+          <LayoutGrid className="h-4 w-4" />
+          <span>Kustomisasi Tampilan</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab('monitoring')}
+          className={`inline-flex items-center gap-2 border-b-2 px-3 py-2.5 text-xs font-semibold transition ${
+            activeTab === 'monitoring'
+              ? 'border-teal-700 text-teal-700'
+              : 'border-transparent text-slate-500 hover:text-slate-800'
+          }`}
+        >
+          <Activity className="h-4 w-4" />
+          <span>Monitoring & Keamanan</span>
+        </button>
+      </div>
+
+      {/* Notification Banner */}
+      {notice && (
+        <div
+          role="status"
+          className={`mt-4 flex items-center justify-between rounded-xl border px-4 py-3 text-xs font-medium ${
+            notice.type === 'success'
+              ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+              : 'border-rose-200 bg-rose-50 text-rose-800'
+          }`}
+        >
+          <span>{notice.text}</span>
+          <button
+            type="button"
+            onClick={() => setNotice(null)}
+            aria-label="Tutup notifikasi"
+            className="rounded p-0.5 hover:bg-black/5"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
+
+      {/* TAB 1: STUDENTS & SPP INPUT */}
+      {activeTab === 'students' && (
+        <section className="mt-6 space-y-5">
+          {/* Flat KPI Strip */}
+          {stats && (
+            <div className="grid grid-cols-2 divide-x divide-y divide-slate-200 overflow-hidden rounded-xl border border-slate-200 bg-white sm:grid-cols-4 sm:divide-y-0">
+              <div className="p-4">
+                <p className="text-xs text-slate-500">Total Data Santri</p>
+                <p className="mt-1 font-mono text-2xl font-semibold tabular-nums text-slate-900">
+                  {stats.totalStudents}
+                </p>
+              </div>
+              <div className="p-4">
+                <p className="text-xs text-slate-500">Lunas Jan–Jun</p>
+                <p className="mt-1 font-mono text-2xl font-semibold tabular-nums text-emerald-700">
+                  {stats.lunasCount}
+                </p>
+              </div>
+              <div className="p-4">
+                <p className="text-xs text-slate-500">Program Yatim / Lillah</p>
+                <p className="mt-1 font-mono text-2xl font-semibold tabular-nums text-teal-700">
+                  {stats.beasiswaCount}
+                </p>
+              </div>
+              <div className="p-4">
+                <p className="text-xs text-slate-500">Belum Lengkap (Jan–Jun)</p>
+                <p className="mt-1 font-mono text-2xl font-semibold tabular-nums text-amber-700">
+                  {stats.nunggakCount}
+                </p>
+              </div>
+            </div>
+          )}
+
+          {/* Filter Toolbar */}
+          <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:flex-row sm:items-center">
+            <div className="relative flex-1">
+              <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Cari nama santri, nomor BSI, atau kelas..."
+                className="w-full rounded-lg border border-slate-200 py-2 pr-3 pl-9 text-xs text-slate-900 focus:border-teal-700 focus:outline-none"
+              />
+            </div>
+
+            <select
+              value={selectedClass}
+              onChange={(e) => setSelectedClass(e.target.value)}
+              aria-label="Filter Kelas"
+              className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-700 focus:border-teal-700 focus:outline-none"
+            >
+              <option value="all">Semua Kelas</option>
+              {classes.map((cls) => (
+                <option key={cls} value={cls}>
+                  {cls}
+                </option>
+              ))}
+            </select>
+
+            <select
+              value={selectedStatus}
+              onChange={(e) => setSelectedStatus(e.target.value)}
+              aria-label="Filter Status"
+              className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-700 focus:border-teal-700 focus:outline-none"
+            >
+              <option value="all">Semua Status</option>
+              <option value="lunas">Lunas (Jan–Jun)</option>
+              <option value="nunggak">Belum Lengkap</option>
+              <option value="beasiswa">Yatim / Lillah</option>
+            </select>
+          </div>
+
+          {/* Student Table */}
+          <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+            <div className="overflow-x-auto">
+              <table className="w-full border-collapse text-left text-xs">
+                <thead>
+                  <tr className="border-b border-slate-200 bg-slate-50 text-slate-600">
+                    <th className="px-4 py-3 font-semibold">Santri & BSI</th>
+                    {SPP_TARGET_MONTHS.map((m) => (
+                      <th key={m} className="px-2.5 py-3 text-center font-semibold">
+                        {m}
+                      </th>
+                    ))}
+                    <th className="px-4 py-3 text-right font-semibold">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {loadingStudents ? (
+                    <tr>
+                      <td colSpan={8} className="px-4 py-10 text-center text-slate-500">
+                        Memuat data santri...
+                      </td>
+                    </tr>
+                  ) : paginatedStudents.length === 0 ? (
+                    <tr>
+                      <td colSpan={8} className="px-4 py-10 text-center text-slate-500">
+                        Tidak ada santri yang sesuai dengan filter pencarian.
+                      </td>
+                    </tr>
+                  ) : (
+                    paginatedStudents.map((student) => (
+                      <tr key={student.bsi} className="hover:bg-slate-50/70">
+                        <td className="px-4 py-3">
+                          <div className="font-semibold text-slate-900">{student.nama}</div>
+                          <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
+                            <span>{student.kelas}</span>
+                            <span aria-hidden="true">·</span>
+                            <span className="font-mono tabular-nums">{student.bsi}</span>
+                          </div>
+                        </td>
+                        {SPP_TARGET_MONTHS.map((m) => {
+                          const val = student.payments[m];
+                          const ok = isSettled(val);
+                          return (
+                            <td key={m} className="px-2 py-3 text-center">
+                              <button
+                                type="button"
+                                onClick={() => openPaymentEditor(student)}
+                                title={ok ? val : `Input ${m}`}
+                                className={`inline-flex items-center justify-center rounded-md border px-2 py-1 font-mono text-[11px] tabular-nums transition ${
+                                  ok
+                                    ? 'border-emerald-200 bg-emerald-50 text-emerald-800 hover:border-emerald-400'
+                                    : 'border-slate-200 bg-white text-slate-400 hover:border-teal-600 hover:text-teal-700'
+                                }`}
+                              >
+                                {ok ? <Check className="h-3.5 w-3.5" /> : '-'}
+                              </button>
+                            </td>
+                          );
+                        })}
+                        <td className="px-4 py-3 text-right">
+                          <button
+                            type="button"
+                            onClick={() => openPaymentEditor(student)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition hover:border-teal-600 hover:text-teal-700"
+                          >
+                            <Edit3 className="h-3.5 w-3.5" />
+                            <span>Edit SPP</span>
+                          </button>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Pagination Footer */}
+            {students.length > PAGE_SIZE && (
+              <div className="flex items-center justify-between border-t border-slate-200 bg-slate-50 px-4 py-3 text-xs text-slate-600">
+                <span>
+                  Menampilkan {(page - 1) * PAGE_SIZE + 1}–
+                  {Math.min(page * PAGE_SIZE, students.length)} dari {students.length} santri
+                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={page <= 1}
+                    onClick={() => setPage((p) => Math.max(1, p - 1))}
+                    className="rounded-md border border-slate-200 bg-white px-2.5 py-1 font-medium disabled:opacity-40"
+                  >
+                    Sebelumnya
+                  </button>
+                  <span className="font-mono tabular-nums">
+                    {page}/{totalPages}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={page >= totalPages}
+                    onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                    className="rounded-md border border-slate-200 bg-white px-2.5 py-1 font-medium disabled:opacity-40"
+                  >
+                    Berikutnya
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </section>
+      )}
+
+      {/* TAB 2: UI CUSTOMIZATION */}
+      {activeTab === 'appearance' && (
+        <section className="mt-6">
+          <form onSubmit={handleSaveConfig} className="space-y-6">
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+              {/* Brand Identity & Text */}
+              <div className="space-y-4 rounded-xl border border-slate-200 bg-white p-6">
+                <h2 className="text-sm font-semibold text-slate-900">Identitas & Deskripsi</h2>
+
+                <div>
+                  <label className="block text-xs font-medium text-slate-700">
+                    Nama Aplikasi (Judul Utama)
+                  </label>
+                  <input
+                    type="text"
+                    value={draftConfig.appName}
+                    onChange={(e) =>
+                      setDraftConfig((prev) => ({ ...prev, appName: e.target.value }))
+                    }
+                    className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-teal-700 focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-slate-700">
+                    Subjudul / Organisasi
+                  </label>
+                  <input
+                    type="text"
+                    value={draftConfig.subtitle}
+                    onChange={(e) =>
+                      setDraftConfig((prev) => ({ ...prev, subtitle: e.target.value }))
+                    }
+                    className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-teal-700 focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-slate-700">
+                    Deskripsi Halaman Pencarian Walsan
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={draftConfig.description}
+                    onChange={(e) =>
+                      setDraftConfig((prev) => ({ ...prev, description: e.target.value }))
+                    }
+                    className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-teal-700 focus:outline-none"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700">
+                      Placeholder Pencarian
+                    </label>
+                    <input
+                      type="text"
+                      value={draftConfig.searchPlaceholder}
+                      onChange={(e) =>
+                        setDraftConfig((prev) => ({ ...prev, searchPlaceholder: e.target.value }))
+                      }
+                      className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-xs text-slate-900 focus:border-teal-700 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700">
+                      Nomor WhatsApp Staf Adm (08... / 628...)
+                    </label>
+                    <input
+                      type="text"
+                      value={draftConfig.contactWhatsapp}
+                      onChange={(e) =>
+                        setDraftConfig((prev) => ({ ...prev, contactWhatsapp: e.target.value }))
+                      }
+                      className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-xs text-slate-900 focus:border-teal-700 focus:outline-none"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Logo & Button Layout */}
+              <div className="space-y-5 rounded-xl border border-slate-200 bg-white p-6">
+                <h2 className="text-sm font-semibold text-slate-900">Logo & Tata Letak Tombol</h2>
+
+                <div className="flex items-center gap-4">
+                  <BrandMark
+                    logoUrl={draftConfig.logoUrl}
+                    appName={draftConfig.appName}
+                    size="lg"
+                  />
+                  <div className="flex-1 space-y-2">
+                    <label className="block text-xs font-medium text-slate-700">
+                      URL Logo atau Unggah Gambar (PNG/JPG/WebP)
+                    </label>
+                    <input
+                      type="text"
+                      value={draftConfig.logoUrl}
+                      onChange={(e) =>
+                        setDraftConfig((prev) => ({ ...prev, logoUrl: e.target.value }))
+                      }
+                      placeholder="/icon.svg atau https://..."
+                      className="w-full rounded-lg border border-slate-300 px-3 py-1.5 font-mono text-xs text-slate-900 focus:border-teal-700 focus:outline-none"
+                    />
+                    <div className="flex flex-wrap items-center gap-2">
+                      <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100">
+                        <Upload className="h-3.5 w-3.5" />
+                        <span>Unggah File</span>
+                        <input
+                          type="file"
+                          accept="image/png,image/jpeg,image/webp"
+                          onChange={handleLogoFileUpload}
+                          className="sr-only"
+                        />
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setDraftConfig((prev) => ({ ...prev, logoUrl: '/icon.svg' }))
+                        }
+                        className="text-xs text-slate-500 hover:text-slate-800"
+                      >
+                        Reset Default
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                <div>
+                  <span className="block text-xs font-medium text-slate-700">
+                    Tata Letak Tombol Aksi di Halaman Walsan
+                  </span>
+                  <div className="mt-2 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                    {(
+                      [
+                        {
+                          value: 'centered-row',
+                          title: 'Baris Terpusat',
+                          desc: 'Tombol sejajar rapi di bawah kolom cari',
+                        },
+                        {
+                          value: 'grid-cards',
+                          title: 'Kartu Grid',
+                          desc: 'Kartu 2 kolom dengan deskripsi lengkap',
+                        },
+                        {
+                          value: 'minimal',
+                          title: 'Minimalis',
+                          desc: 'Tautan teks ringkas gaya mesin pencari',
+                        },
+                      ] as const
+                    ).map((opt) => (
+                      <label
+                        key={opt.value}
+                        className={`cursor-pointer rounded-xl border p-3 transition ${
+                          draftConfig.buttonLayout === opt.value
+                            ? 'border-teal-700 bg-teal-50/50'
+                            : 'border-slate-200 bg-white hover:border-slate-300'
+                        }`}
+                      >
+                        <input
+                          type="radio"
+                          name="buttonLayout"
+                          value={opt.value}
+                          checked={draftConfig.buttonLayout === opt.value}
+                          onChange={() =>
+                            setDraftConfig((prev) => ({
+                              ...prev,
+                              buttonLayout: opt.value as ButtonLayoutMode,
+                            }))
+                          }
+                          className="sr-only"
+                        />
+                        <div className="text-xs font-semibold text-slate-900">{opt.title}</div>
+                        <div className="mt-1 text-[11px] leading-snug text-slate-500">
+                          {opt.desc}
+                        </div>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Quick Actions Editor */}
+            <div className="rounded-xl border border-slate-200 bg-white p-6">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h2 className="text-sm font-semibold text-slate-900">
+                    Tombol Aksi Cepat Halaman Utama
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    Atur tombol bantuan/tautan di bawah kolom pencarian BSI (maksimal 6 tombol).
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleAddQuickAction}
+                  disabled={draftConfig.quickActions.length >= 6}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:border-teal-600 hover:text-teal-700 disabled:opacity-40"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  <span>Tambah Tombol</span>
+                </button>
+              </div>
+
+              <div className="mt-4 space-y-3">
+                {draftConfig.quickActions.map((qa) => (
+                  <div
+                    key={qa.id}
+                    className="grid grid-cols-1 gap-2.5 rounded-lg border border-slate-200 bg-slate-50/60 p-3 sm:grid-cols-12 sm:items-center"
+                  >
+                    <input
+                      type="text"
+                      value={qa.label}
+                      onChange={(e) => handleUpdateQuickAction(qa.id, 'label', e.target.value)}
+                      placeholder="Label tombol"
+                      className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 sm:col-span-3"
+                    />
+                    <input
+                      type="text"
+                      value={qa.description}
+                      onChange={(e) =>
+                        handleUpdateQuickAction(qa.id, 'description', e.target.value)
+                      }
+                      placeholder="Deskripsi singkat"
+                      className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 sm:col-span-4"
+                    />
+                    <input
+                      type="text"
+                      value={qa.url}
+                      onChange={(e) => handleUpdateQuickAction(qa.id, 'url', e.target.value)}
+                      placeholder="https://... atau #panduan"
+                      className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs text-slate-900 sm:col-span-4"
+                    />
+                    <div className="flex justify-end sm:col-span-1">
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveQuickAction(qa.id)}
+                        aria-label="Hapus tombol"
+                        className="rounded-md p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="mt-5 flex justify-end border-t border-slate-100 pt-4">
+                <button
+                  type="submit"
+                  disabled={savingConfig}
+                  className="inline-flex items-center gap-2 rounded-lg bg-teal-700 px-5 py-2.5 text-xs font-semibold text-white transition hover:bg-teal-800 disabled:opacity-60"
+                >
+                  <Save className="h-4 w-4" />
+                  <span>{savingConfig ? 'Menyimpan...' : 'Simpan Kustomisasi'}</span>
+                </button>
+              </div>
+            </div>
+          </form>
+        </section>
+      )}
+
+      {/* TAB 3: MONITORING & SECURITY */}
+      {activeTab === 'monitoring' && (
+        <section className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-2">
+          {/* Monitoring Status */}
+          <div className="space-y-4 rounded-xl border border-slate-200 bg-white p-6">
+            <h2 className="text-sm font-semibold text-slate-900">
+              Lapisan Cache, Sheets & Alerting
+            </h2>
+
+            {monitoring ? (
+              <dl className="divide-y divide-slate-100 text-xs">
+                <div className="flex items-center justify-between py-2.5">
+                  <dt className="text-slate-500">Sumber Data Aktif</dt>
+                  <dd className="font-mono font-semibold text-slate-900">
+                    {monitoring.sheetsConfigured
+                      ? 'Google Sheets API v4 (Real-Time)'
+                      : 'Dataset CSV Lokal + Cache JSON'}
+                  </dd>
+                </div>
+                <div className="flex items-center justify-between py-2.5">
+                  <dt className="text-slate-500">TTL In-Memory Cache</dt>
+                  <dd className="font-mono tabular-nums text-slate-900">
+                    {monitoring.cacheTtlSeconds} detik
+                  </dd>
+                </div>
+                <div className="flex items-center justify-between py-2.5">
+                  <dt className="text-slate-500">Sinkronisasi Terakhir</dt>
+                  <dd className="font-mono tabular-nums text-slate-900">
+                    {monitoring.lastSyncedAt
+                      ? new Date(monitoring.lastSyncedAt).toLocaleString('id-ID')
+                      : '-'}
+                  </dd>
+                </div>
+                <div className="flex items-center justify-between py-2.5">
+                  <dt className="text-slate-500">Sentry Error Tracking</dt>
+                  <dd className="font-medium text-slate-900">
+                    {monitoring.sentryConfigured ? 'Aktif (DSN Terpasang)' : 'Belum dikonfigurasi'}
+                  </dd>
+                </div>
+                <div className="flex items-center justify-between py-2.5">
+                  <dt className="text-slate-500">Telegram Webhook Alert</dt>
+                  <dd className="font-medium text-slate-900">
+                    {monitoring.telegramConfigured ? 'Aktif (Siap Kirim)' : 'Belum dikonfigurasi'}
+                  </dd>
+                </div>
+              </dl>
+            ) : (
+              <p className="text-xs text-slate-500">Memuat informasi sistem...</p>
+            )}
+
+            <div className="pt-2">
+              <button
+                type="button"
+                onClick={() => void handleTestTelegram()}
+                disabled={testingAlert}
+                className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-medium text-slate-700 transition hover:border-teal-600 hover:text-teal-700 disabled:opacity-60"
+              >
+                <Bell className="h-3.5 w-3.5" />
+                <span>{testingAlert ? 'Mengirim...' : 'Uji Notifikasi Telegram'}</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Change Admin Password */}
+          <div className="rounded-xl border border-slate-200 bg-white p-6">
+            <div className="flex items-center gap-2">
+              <KeyRound className="h-4 w-4 text-teal-700" />
+              <h2 className="text-sm font-semibold text-slate-900">Ubah Password Admin</h2>
+            </div>
+            <p className="mt-1 text-xs text-slate-500">
+              Password disimpan dalam format hash scrypt di server. Jika menggunakan environment variable ADMIN_PASSWORD_HASH, ubah melalui konfigurasi Secrets.
+            </p>
+
+            <form onSubmit={handleChangePassword} className="mt-4 space-y-3">
+              <div>
+                <label className="block text-xs font-medium text-slate-700">
+                  Password Saat Ini
+                </label>
+                <input
+                  type="password"
+                  value={currentPasscode}
+                  onChange={(e) => setCurrentPasscode(e.target.value)}
+                  required
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-xs text-slate-900 focus:border-teal-700 focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700">
+                  Password Baru (minimal 4 karakter)
+                </label>
+                <input
+                  type="password"
+                  value={newPasscode}
+                  onChange={(e) => setNewPasscode(e.target.value)}
+                  required
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-xs text-slate-900 focus:border-teal-700 focus:outline-none"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={savingPassword}
+                className="rounded-lg bg-slate-900 px-4 py-2 text-xs font-medium text-white transition hover:bg-slate-800 disabled:opacity-60"
+              >
+                {savingPassword ? 'Memperbarui...' : 'Perbarui Password'}
+              </button>
+            </form>
+          </div>
+        </section>
+      )}
+
+      {/* Payment Editor Modal */}
+      {editingStudent && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="animate-fade-up w-full max-w-xl rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
+            <div className="flex items-start justify-between gap-4 border-b border-slate-100 pb-4">
+              <div>
+                <p className="font-mono text-xs text-teal-700 tabular-nums">
+                  {editingStudent.kelas} · BSI {editingStudent.bsi}
+                </p>
+                <h2 className="mt-1 text-lg font-semibold text-slate-900">
+                  {editingStudent.nama}
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingStudent(null)}
+                aria-label="Tutup editor SPP"
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSavePayments} className="mt-5 space-y-4">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                {SPP_TARGET_MONTHS.map((month) => {
+                  const val = paymentDraft[month];
+                  const settled = isSettled(val);
+
+                  return (
+                    <div
+                      key={month}
+                      className="rounded-xl border border-slate-200 bg-slate-50/60 p-3"
+                    >
+                      <div className="flex items-center justify-between">
+                        <label className="text-xs font-semibold text-slate-800">{month}</label>
+                        {settled && <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />}
+                      </div>
+                      <input
+                        type="text"
+                        value={val}
+                        onChange={(e) =>
+                          setPaymentDraft((prev) => ({ ...prev, [month]: e.target.value }))
+                        }
+                        placeholder="Kosong = belum lunas"
+                        className="mt-2 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs text-slate-900 focus:border-teal-700 focus:outline-none"
+                      />
+                      <div className="mt-2 flex flex-wrap gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setPaymentDraft((prev) => ({
+                              ...prev,
+                              [month]: todaySheetFormat(),
+                            }))
+                          }
+                          className="rounded border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-medium text-slate-600 hover:border-teal-600 hover:text-teal-700"
+                        >
+                          Hari Ini
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setPaymentDraft((prev) => ({ ...prev, [month]: 'LILLAH' }))
+                          }
+                          className="rounded border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-medium text-slate-600 hover:border-teal-600 hover:text-teal-700"
+                        >
+                          LILLAH
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setPaymentDraft((prev) => ({ ...prev, [month]: '' }))}
+                          className="rounded border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-medium text-slate-500 hover:border-rose-300 hover:text-rose-700"
+                        >
+                          Reset
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="flex items-center justify-end gap-2 border-t border-slate-100 pt-4">
+                <button
+                  type="button"
+                  onClick={() => setEditingStudent(null)}
+                  className="rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingPayment}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-teal-700 px-4 py-2 text-xs font-semibold text-white transition hover:bg-teal-800 disabled:opacity-60"
+                >
+                  <Save className="h-3.5 w-3.5" />
+                  <span>{savingPayment ? 'Menyimpan...' : 'Simpan Pembayaran'}</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </main>
+  );
+}

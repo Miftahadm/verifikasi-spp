@@ -1,0 +1,6 @@
+{
+  "name": "adm 2027",
+  "description": "ADM Hub Webify — Portal pencarian status pembayaran SPP santri berbasis nomor BSI untuk Walsan dan manajemen administrasi terintegrasi Google Sheets.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

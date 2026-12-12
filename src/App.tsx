@@ -1,0 +1,206 @@
+import { Lock, Search, ShieldCheck } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { AdminAuthModal } from './components/AdminAuthModal.tsx';
+import { AdminDashboard } from './components/AdminDashboard.tsx';
+import { BrandMark } from './components/BrandMark.tsx';
+import { OfflineIndicator } from './components/OfflineIndicator.tsx';
+import { PWAInstallButton } from './components/PWAInstallButton.tsx';
+import { WalsanSearchView } from './components/WalsanSearchView.tsx';
+import { SentryErrorBoundary } from './lib/monitoring.ts';
+import type { AppConfig } from './types/adm.ts';
+
+const INITIAL_CONFIG: AppConfig = {
+  appName: 'adm 2027',
+  subtitle: 'ADM Hub Webify',
+  description:
+    'Portal pencarian instan status pembayaran SPP santri berbasis nomor BSI untuk Wali Santri dan manajemen administrasi terpadu.',
+  logoUrl: '/icon.svg',
+  buttonLayout: 'centered-row',
+  searchPlaceholder: 'Masukkan Nomor BSI (contoh: 00220111120)',
+  contactWhatsapp: '6281532920683',
+  quickActions: [
+    {
+      id: 'qa-panduan',
+      label: 'Panduan Transfer BSI',
+      description: 'Tata cara pembayaran SPP melalui BSI Mobile dan Virtual Account',
+      url: '#panduan',
+    },
+    {
+      id: 'qa-kontak',
+      label: 'Konfirmasi Staf Adm',
+      description: 'Konfirmasi bukti pembayaran dan kendala administrasi santri',
+      url: 'https://wa.me/6281532920683',
+    },
+  ],
+  updatedAt: '',
+};
+
+type ActiveRoleView = 'walsan' | 'admin';
+
+export default function App() {
+  const [config, setConfig] = useState<AppConfig>(INITIAL_CONFIG);
+  const [activeView, setActiveView] = useState<ActiveRoleView>('walsan');
+  const [adminToken, setAdminToken] = useState<string | null>(null);
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/config')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: AppConfig | null) => {
+        if (active && data && data.appName) {
+          setConfig(data);
+        }
+      })
+      .catch(() => {
+        // Retain initial config fallback when offline without cache
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  function handleOpenAdmin() {
+    if (adminToken) {
+      setActiveView('admin');
+    } else {
+      setAuthModalOpen(true);
+    }
+  }
+
+  function handleAuthenticated(token: string) {
+    setAdminToken(token);
+    setActiveView('admin');
+  }
+
+  function handleLogout() {
+    setAdminToken(null);
+    setActiveView('walsan');
+  }
+
+  return (
+    <SentryErrorBoundary
+      fallback={
+        <div className="flex min-h-screen items-center justify-center bg-slate-50 p-6 text-center">
+          <div className="max-w-md rounded-2xl border border-slate-200 bg-white p-6">
+            <h1 className="text-lg font-semibold text-slate-900">Terjadi Gangguan Tampilan</h1>
+            <p className="mt-2 text-xs text-slate-600">
+              Muat ulang halaman untuk memulihkan aplikasi adm 2027.
+            </p>
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="mt-4 rounded-lg bg-teal-700 px-4 py-2 text-xs font-medium text-white"
+            >
+              Muat Ulang
+            </button>
+          </div>
+        </div>
+      }
+    >
+      <div className="flex min-h-screen flex-col bg-slate-50 text-slate-900">
+        <OfflineIndicator />
+
+        {/* 3-Zone Top Navigation Bar */}
+        <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur-xs">
+          <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
+            {/* Zone 1: Brand Wordmark */}
+            <button
+              type="button"
+              onClick={() => setActiveView('walsan')}
+              className="flex items-center gap-2.5 text-left"
+            >
+              <BrandMark logoUrl={config.logoUrl} appName={config.appName} size="sm" />
+              <div className="leading-tight">
+                <span className="block text-sm font-semibold tracking-tight text-slate-900">
+                  {config.appName}
+                </span>
+                <span className="hidden text-[11px] text-slate-500 sm:block">
+                  {config.subtitle}
+                </span>
+              </div>
+            </button>
+
+            {/* Zone 2: Navigation Links */}
+            <nav aria-label="Peran Pengguna" className="flex items-center gap-1 sm:gap-2">
+              <button
+                type="button"
+                onClick={() => setActiveView('walsan')}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+                  activeView === 'walsan'
+                    ? 'bg-slate-100 text-slate-900'
+                    : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+                }`}
+              >
+                <Search className="h-3.5 w-3.5" />
+                <span>Cek Walsan</span>
+              </button>
+
+              {adminToken && (
+                <button
+                  type="button"
+                  onClick={() => setActiveView('admin')}
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+                    activeView === 'admin'
+                      ? 'bg-teal-50 text-teal-800'
+                      : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+                  }`}
+                >
+                  <ShieldCheck className="h-3.5 w-3.5" />
+                  <span>Panel Admin</span>
+                </button>
+              )}
+            </nav>
+
+            {/* Zone 3: Primary Action + PWA Install */}
+            <div className="flex items-center gap-2">
+              <PWAInstallButton />
+              {adminToken ? (
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:border-rose-300 hover:text-rose-700"
+                >
+                  Keluar
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleOpenAdmin}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-slate-800"
+                >
+                  <Lock className="h-3.5 w-3.5" />
+                  <span>Admin</span>
+                </button>
+              )}
+            </div>
+          </div>
+        </header>
+
+        <div className="flex-1">
+          {activeView === 'admin' && adminToken ? (
+            <AdminDashboard
+              token={adminToken}
+              config={config}
+              onConfigUpdated={setConfig}
+              onLogout={handleLogout}
+            />
+          ) : (
+            <WalsanSearchView config={config} />
+          )}
+        </div>
+
+        <footer className="border-t border-slate-200 bg-white py-4 text-center text-xs text-slate-500">
+          {config.appName} · {config.subtitle} — Pencarian Wali Santri Read-Only
+        </footer>
+
+        <AdminAuthModal
+          isOpen={authModalOpen}
+          onClose={() => setAuthModalOpen(false)}
+          onAuthenticated={handleAuthenticated}
+        />
+      </div>
+    </SentryErrorBoundary>
+  );
+}
