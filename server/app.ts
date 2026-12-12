@@ -28,6 +28,7 @@ import {
   getAllStudents,
   getLastSyncedAt,
   isGoogleSheetsConfigured,
+  updateStudentHer,
   updateStudentPayments,
 } from './services/sheetsService.ts';
 
@@ -208,6 +209,43 @@ export function createApp() {
       }
 
       const student = await updateStudentPayments(bsi, sanitizedUpdates);
+      const stats = await getAdminStats();
+      res.json({ student, stats });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  app.patch('/api/admin/students/:bsi/her', requireAdminAuth, async (req, res, next) => {
+    try {
+      const bsi = typeof req.params.bsi === 'string' ? req.params.bsi : '';
+      const body = req.body;
+      if (!body || typeof body !== 'object') {
+        res.status(400).json({ error: 'Payload pembaruan HER tidak valid.' });
+        return;
+      }
+
+      const updates: { herKelas?: string; sudahHer?: string; herNaikKelas?: string } = {};
+      let hasAny = false;
+
+      for (const field of ['herKelas', 'sudahHer', 'herNaikKelas'] as const) {
+        if (Object.prototype.hasOwnProperty.call(body, field)) {
+          const val = (body as Record<string, unknown>)[field];
+          if (typeof val !== 'string') {
+            res.status(400).json({ error: `Nilai ${field} harus berupa teks.` });
+            return;
+          }
+          updates[field] = val.trim().slice(0, 80);
+          hasAny = true;
+        }
+      }
+
+      if (!hasAny) {
+        res.status(400).json({ error: 'Minimal satu kolom HER harus disertakan.' });
+        return;
+      }
+
+      const student = await updateStudentHer(bsi, updates);
       const stats = await getAdminStats();
       res.json({ student, stats });
     } catch (err) {

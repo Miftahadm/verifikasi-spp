@@ -19,6 +19,7 @@ import {
   type WalsanSantriResult,
 } from '../types/adm.ts';
 import { BrandMark } from './BrandMark.tsx';
+import { formatJumlahNunggakDisplay } from '../lib/sppDisplay.ts';
 
 interface WalsanSearchViewProps {
   config: AppConfig;
@@ -77,6 +78,7 @@ export function WalsanSearchView({ config, onLogoClick }: WalsanSearchViewProps)
   }
 
   const hasResult = result !== null;
+  const nunggakDisplay = result ? formatJumlahNunggakDisplay(result.jumlahNunggak) : null;
 
   return (
     <main className="mx-auto w-full max-w-4xl px-4 pb-16 sm:px-6">
@@ -346,9 +348,19 @@ export function WalsanSearchView({ config, onLogoClick }: WalsanSearchViewProps)
               </p>
             </div>
             <div className="p-4 sm:px-6">
-              <p className="text-xs text-slate-500">Jumlah Nunggak</p>
-              <p className="mt-1 font-mono text-sm font-semibold tabular-nums text-rose-700">
-                {result.jumlahNunggak || '0'}
+              <p className="text-xs text-slate-500">
+                {nunggakDisplay?.label ?? 'Jumlah Nunggak'}
+              </p>
+              <p
+                className={`mt-1 font-mono text-sm font-semibold tabular-nums ${
+                  nunggakDisplay?.isAdvanceCredit
+                    ? 'text-emerald-700'
+                    : nunggakDisplay?.value === '0'
+                      ? 'text-slate-900'
+                      : 'text-rose-700'
+                }`}
+              >
+                {nunggakDisplay?.value ?? '0'}
               </p>
             </div>
             <div className="p-4 sm:px-6">

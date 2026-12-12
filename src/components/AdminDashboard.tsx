@@ -8,6 +8,7 @@ import {
   KeyRound,
   LayoutGrid,
   LogOut,
+  Plane,
   Plus,
   RefreshCw,
   Save,
@@ -29,6 +30,7 @@ import {
   type SantriRecord,
 } from '../types/adm.ts';
 import { BrandMark } from './BrandMark.tsx';
+import { HerSemesterTab } from './HerSemesterTab.tsx';
 
 interface AdminDashboardProps {
   token: string;
@@ -37,7 +39,7 @@ interface AdminDashboardProps {
   onLogout: () => void;
 }
 
-type AdminTab = 'students' | 'appearance' | 'monitoring';
+type AdminTab = 'students' | 'her' | 'appearance' | 'monitoring';
 
 const PAGE_SIZE = 25;
 
@@ -61,6 +63,7 @@ export function AdminDashboard({
   onLogout,
 }: AdminDashboardProps) {
   const [activeTab, setActiveTab] = useState<AdminTab>('students');
+  const [herRefreshSignal, setHerRefreshSignal] = useState(0);
 
   // Students & stats state
   const [students, setStudents] = useState<SantriRecord[]>([]);
@@ -199,6 +202,7 @@ export function AdminDashboard({
       if (data.stats) setStats(data.stats);
       await fetchStudents();
       await fetchMonitoring();
+      setHerRefreshSignal((n) => n + 1);
       setNotice({
         type: 'success',
         text: `Sinkronisasi selesai (${data.totalStudents ?? 0} data santri diperbarui).`,
@@ -418,7 +422,7 @@ export function AdminDashboard({
             Panel Manajemen Admin
           </h1>
           <p className="mt-1 text-xs text-slate-500">
-            Kelola pembayaran SPP bulanan (Jan–Jun), kustomisasi antarmuka Walsan, dan pemantauan sistem.
+            Kelola pembayaran SPP bulanan (Jan–Jun), HER Semester & boarding pass, antarmuka Walsan, dan pemantauan sistem.
           </p>
         </div>
 
@@ -457,6 +461,19 @@ export function AdminDashboard({
         >
           <Database className="h-4 w-4" />
           <span>Data & Input SPP (Jan–Jun)</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab('her')}
+          className={`inline-flex items-center gap-2 border-b-2 px-3 py-2.5 text-xs font-semibold transition ${
+            activeTab === 'her'
+              ? 'border-teal-700 text-teal-700'
+              : 'border-transparent text-slate-500 hover:text-slate-800'
+          }`}
+        >
+          <Plane className="h-4 w-4" />
+          <span>HER Semester</span>
         </button>
 
         <button
@@ -691,7 +708,23 @@ export function AdminDashboard({
         </section>
       )}
 
-      {/* TAB 2: UI CUSTOMIZATION */}
+      {/* TAB 2: HER SEMESTER MANAGEMENT & REPORTS */}
+      {activeTab === 'her' && (
+        <HerSemesterTab
+          token={token}
+          refreshSignal={herRefreshSignal}
+          onStudentUpdated={(updatedStudent, updatedStats) => {
+            setStudents((prev) =>
+              prev.map((item) => (item.bsi === updatedStudent.bsi ? updatedStudent : item))
+            );
+            if (updatedStats) setStats(updatedStats);
+          }}
+          onNotice={(nextNotice) => setNotice(nextNotice)}
+          onAuthExpired={onLogout}
+        />
+      )}
+
+      {/* TAB 3: UI CUSTOMIZATION */}
       {activeTab === 'appearance' && (
         <section className="mt-6">
           <form onSubmit={handleSaveConfig} className="space-y-6">

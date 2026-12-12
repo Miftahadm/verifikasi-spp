@@ -132,4 +132,30 @@ describe('adm 2027 API Integration Tests (Walsan & Admin)', () => {
     const cfgPublic = await request(app).get('/api/config');
     expect(cfgPublic.body.appName).toBe('adm 2027 Custom');
   });
+
+  it('blocks unauthenticated HER writes and allows authenticated Admin to update HER Semester fields', async () => {
+    const unauthHer = await request(app)
+      .patch('/api/admin/students/00220111045/her')
+      .send({ sudahHer: 'Sudah HER' });
+    expect(unauthHer.status).toBe(401);
+
+    const patchHerRes = await request(app)
+      .patch('/api/admin/students/00220111045/her')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        sudahHer: 'Sudah HER',
+        herKelas: '4,020,000',
+        herNaikKelas: 'Sudah',
+      });
+
+    expect(patchHerRes.status).toBe(200);
+    expect(patchHerRes.body.student.bsi).toBe('00220111045');
+    expect(patchHerRes.body.student.sudahHer).toBe('Sudah HER');
+    expect(patchHerRes.body.student.herKelas).toBe('4,020,000');
+    expect(patchHerRes.body.student.herNaikKelas).toBe('Sudah');
+
+    const walsanHerVerify = await request(app).get('/api/walsan/search?bsi=00220111045');
+    expect(walsanHerVerify.status).toBe(200);
+    expect(walsanHerVerify.body.student.sudahHer).toBe('Sudah HER');
+  });
 });

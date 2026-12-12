@@ -35,6 +35,9 @@ export interface SantriRecord {
   nunggakBulanCount: number;
   kodeStatus: string;
   sudahHer: string;
+  herKelas: string;
+  herNaikKelas: string;
+  linkFoto: string;
   saldoCashless: string;
   nis: string;
   nisn: string;
@@ -114,4 +117,22 @@ export interface AdminStudentsResponse {
   classes: string[];
   stats: AdminStatsSummary;
 }
+
+export interface HerUpdatePayload {
+  herKelas?: string;
+  sudahHer?: string;
+  herNaikKelas?: string;
+}
+
+export type HerBoardingPassTheme = 'garuda-green' | 'garuda-navy';
+
+export interface HerBoardingPassSettings {
+  institutionTitle: string;
+  passTitle: string;
+  backToSchoolLabel: string;
+  notedText: string;
+  termsText: string;
+  theme: HerBoardingPassTheme;
+}
+
 

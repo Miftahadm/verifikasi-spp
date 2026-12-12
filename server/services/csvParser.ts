@@ -89,8 +89,10 @@ export function parseMatrixToRecords(matrix: string[][]): ParsedSheetData {
 
   const idxKelas = colIndices['KELAS'] ?? 0;
   const idxBsi = colIndices['BSI'] ?? 1;
+  const idxHerKelas = colIndices['HER KELAS'] ?? 2;
   const idxRekBsiva = colIndices['REK. BSIVA'] ?? 3;
   const idxNama = colIndices['NAMA'] ?? 4;
+  const idxLinkFoto = colIndices['LINK FOTO'] ?? colIndices['FOTO'] ?? 8;
   const idxJumlahNunggak = colIndices['JUMLAH NUNGGAK'] ?? 10;
   const idxSpp = colIndices['SPP'] ?? 11;
   const idxTunggakan = colIndices['TUNGGAKAN SPP SAMPAI JUNI'] ?? 12;
@@ -115,6 +117,7 @@ export function parseMatrixToRecords(matrix: string[][]): ParsedSheetData {
   const idxNisn = colIndices['NISN'] ?? 33;
   const idxNis = colIndices['NIS'] ?? 35;
   const idxSudahHer = colIndices['SUDAH HER'] ?? 37;
+  const idxHerNaikKelas = colIndices['HER NAIK KELAS'] ?? 38;
   const idxSaldoCashless = colIndices['SALDO CASHLESS'] ?? 42;
 
   const students: SantriRecord[] = [];
@@ -160,6 +163,9 @@ export function parseMatrixToRecords(matrix: string[][]): ParsedSheetData {
       nunggakBulanCount: Number.isNaN(nunggakRaw) ? 0 : nunggakRaw,
       kodeStatus: getCell(row, idxKode),
       sudahHer: getCell(row, idxSudahHer),
+      herKelas: getCell(row, idxHerKelas),
+      herNaikKelas: getCell(row, idxHerNaikKelas),
+      linkFoto: getCell(row, idxLinkFoto),
       saldoCashless: getCell(row, idxSaldoCashless),
       nis: getCell(row, idxNis),
       nisn: getCell(row, idxNisn),
@@ -182,6 +188,14 @@ export function parseMatrixToRecords(matrix: string[][]): ParsedSheetData {
 export function isMonthSettled(val: string): boolean {
   const cleaned = val.trim();
   return cleaned.length > 0 && cleaned !== '-';
+}
+
+export function isHerSettled(student: SantriRecord): boolean {
+  const primary = student.sudahHer.trim().toLowerCase();
+  const secondary = student.herNaikKelas.trim().toLowerCase();
+  const isSettledText = (val: string) =>
+    val.length > 0 && val !== '-' && !val.includes('belum');
+  return isSettledText(primary) || isSettledText(secondary);
 }
 
 export function isBeasiswaStudent(student: SantriRecord): boolean {

@@ -6,11 +6,14 @@ import {
   columnIndexToLetter,
   countPaidTargetMonths,
   isBeasiswaStudent,
+  isHerSettled,
   isMonthSettled,
   normalizeBsi,
   parseCsvMatrix,
   parseMatrixToRecords,
 } from '../../server/services/csvParser.ts';
+
+import { formatJumlahNunggakDisplay } from '../../src/lib/sppDisplay.ts';
 
 describe('Google Sheets & CSV Parser Unit Tests', () => {
   it('parses quoted commas, escaped quotes, and multiline cells accurately', () => {
@@ -48,12 +51,18 @@ describe('Google Sheets & CSV Parser Unit Tests', () => {
     expect(farel?.kelas).toBe('VII A Ikhwan');
     expect(farel?.rowIndex).toBe(2);
 
+    const wisnu = parsed.students.find((s) => s.bsi === '00220111045');
+    expect(wisnu).toBeDefined();
+    expect(wisnu?.nama).toBe('Wisnu Subroto');
+    expect(wisnu?.herKelas).toBe('4,020,000');
+    expect(isHerSettled(wisnu!)).toBe(true);
+
     const kelvin = parsed.students.find((s) => s.bsi === '00220111093');
     expect(kelvin?.payments.JAN).toBe('2026/12/10');
     expect(countPaidTargetMonths(kelvin!)).toBe(1);
   });
 
-  it('normalizes BSI numbers, converts A1 column letters, and detects beasiswa', () => {
+  it('normalizes BSI numbers, converts A1 column letters, and detects beasiswa and HER status', () => {
     expect(normalizeBsi(' 0022 0111 120 ')).toBe('00220111120');
     expect(columnIndexToLetter(0)).toBe('A');
     expect(columnIndexToLetter(25)).toBe('Z');
@@ -75,6 +84,9 @@ describe('Google Sheets & CSV Parser Unit Tests', () => {
       nunggakBulanCount: 0,
       kodeStatus: 'YATIM',
       sudahHer: 'Sudah',
+      herKelas: '0',
+      herNaikKelas: 'Sudah',
+      linkFoto: '',
       saldoCashless: '0',
       nis: '',
       nisn: '',
@@ -83,6 +95,13 @@ describe('Google Sheets & CSV Parser Unit Tests', () => {
       semesterGanjil: { 'JULI 2026': '', AGUST: '', SEPT: '', OKT: '', NOV: '', DES: '' },
     };
     expect(isBeasiswaStudent(fakeStudent)).toBe(true);
+    expect(isHerSettled(fakeStudent)).toBe(true);
+    expect(
+      isHerSettled({ ...fakeStudent, sudahHer: 'Belum HER', herNaikKelas: '' })
+    ).toBe(false);
+    expect(
+      isHerSettled({ ...fakeStudent, sudahHer: '-', herNaikKelas: '' })
+    ).toBe(false);
   });
 
   it('handles MemoryCache TTL expiration and invalidation', async () => {
@@ -96,5 +115,23 @@ describe('Google Sheets & CSV Parser Unit Tests', () => {
     cache.set('k2', 'hello', 5000);
     cache.invalidate('k2');
     expect(cache.get('k2')).toBeNull();
+  });
+
+  it('converts negative Jumlah Nunggak into positive SPP bulan berikutnya sudah display', () => {
+    expect(formatJumlahNunggakDisplay('-1,000,000')).toEqual({
+      label: 'SPP bulan berikutnya sudah',
+      value: '1,000,000',
+      isAdvanceCredit: true,
+    });
+    expect(formatJumlahNunggakDisplay('1,000,000')).toEqual({
+      label: 'Jumlah Nunggak',
+      value: '1,000,000',
+      isAdvanceCredit: false,
+    });
+    expect(formatJumlahNunggakDisplay('0')).toEqual({
+      label: 'Jumlah Nunggak',
+      value: '0',
+      isAdvanceCredit: false,
+    });
   });
 });

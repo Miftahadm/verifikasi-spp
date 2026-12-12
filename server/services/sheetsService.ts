@@ -6,6 +6,7 @@ import { google } from 'googleapis';
 import {
   SPP_TARGET_MONTHS,
   type AdminStatsSummary,
+  type HerUpdatePayload,
   type MonthlyPayments,
   type SantriRecord,
   type SppTargetMonth,
@@ -170,7 +171,8 @@ function loadLocalStoreOrCsv(): PersistedSheetState {
         Array.isArray(parsed.students) &&
         (parsed.students.length === 0 ||
           (typeof parsed.students[0].jumlahNunggak === 'string' &&
-            typeof parsed.students[0].sppSudahDibayarkanKet === 'string'))
+            typeof parsed.students[0].sppSudahDibayarkanKet === 'string' &&
+            typeof parsed.students[0].herKelas === 'string'))
       ) {
         return parsed;
       }
@@ -373,6 +375,89 @@ export async function updateStudentPayments(
   const updatedStudent: SantriRecord = {
     ...target,
     payments: nextPayments,
+  };
+
+  const nextStudents = [...state.students];
+  nextStudents[targetIndex] = updatedStudent;
+
+  const nextState: PersistedSheetState = {
+    ...state,
+    students: nextStudents,
+    lastSyncedAt: new Date().toISOString(),
+  };
+
+  saveLocalStore(nextState);
+  dataCache.set(CACHE_KEY_DATA, nextState, CACHE_TTL_MS);
+
+  return updatedStudent;
+}
+
+export async function updateStudentHer(
+  bsiInput: string,
+  updates: HerUpdatePayload
+): Promise<SantriRecord> {
+  const normalizedBsi = normalizeBsi(bsiInput);
+  const state = await getSheetState(false);
+  const targetIndex = state.students.findIndex((s) => normalizeBsi(s.bsi) === normalizedBsi);
+
+  if (targetIndex === -1) {
+    throw Object.assign(new Error(`Santri dengan nomor BSI ${bsiInput} tidak ditemukan.`), {
+      statusCode: 404,
+    });
+  }
+
+  const target = state.students[targetIndex];
+  const sheetUpdates: Array<{ range: string; values: string[][] }> = [];
+  const prefix = getSheetTabPrefix();
+
+  let nextHerKelas = target.herKelas;
+  let nextSudahHer = target.sudahHer;
+  let nextHerNaikKelas = target.herNaikKelas;
+
+  if (typeof updates.herKelas === 'string') {
+    nextHerKelas = updates.herKelas.trim().slice(0, 80);
+    const colIdx = state.colIndices['HER KELAS'] ?? 2;
+    sheetUpdates.push({
+      range: `${prefix}${columnIndexToLetter(colIdx)}${target.rowIndex}`,
+      values: [[nextHerKelas]],
+    });
+  }
+
+  if (typeof updates.sudahHer === 'string') {
+    nextSudahHer = updates.sudahHer.trim().slice(0, 80);
+    const colIdx = state.colIndices['SUDAH HER'] ?? 37;
+    sheetUpdates.push({
+      range: `${prefix}${columnIndexToLetter(colIdx)}${target.rowIndex}`,
+      values: [[nextSudahHer]],
+    });
+  }
+
+  if (typeof updates.herNaikKelas === 'string') {
+    nextHerNaikKelas = updates.herNaikKelas.trim().slice(0, 80);
+    const colIdx = state.colIndices['HER NAIK KELAS'] ?? 38;
+    sheetUpdates.push({
+      range: `${prefix}${columnIndexToLetter(colIdx)}${target.rowIndex}`,
+      values: [[nextHerNaikKelas]],
+    });
+  }
+
+  if (isGoogleSheetsConfigured() && sheetUpdates.length > 0) {
+    const spreadsheetId = process.env.GOOGLE_SHEETS_ID?.trim() || '';
+    const sheets = createSheetsClient();
+    await sheets.spreadsheets.values.batchUpdate({
+      spreadsheetId,
+      requestBody: {
+        valueInputOption: 'USER_ENTERED',
+        data: sheetUpdates,
+      },
+    });
+  }
+
+  const updatedStudent: SantriRecord = {
+    ...target,
+    herKelas: nextHerKelas,
+    sudahHer: nextSudahHer,
+    herNaikKelas: nextHerNaikKelas,
   };
 
   const nextStudents = [...state.students];
