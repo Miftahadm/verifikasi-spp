@@ -16,6 +16,7 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react
 import {
   DEFAULT_BOARDING_PASS_SETTINGS,
   downloadHerBoardingPassJpeg,
+  exportCombinedHerBoardingPassPdf,
   loadStoredBoardingPassSettings,
   saveStoredBoardingPassSettings,
 } from '../lib/herBoardingPass.ts';
@@ -81,6 +82,7 @@ export function HerSemesterTab({
   const [previewStudent, setPreviewStudent] = useState<SantriRecord | null>(null);
   const [downloadingBsi, setDownloadingBsi] = useState<string | null>(null);
   const [exportingExcel, setExportingExcel] = useState(false);
+  const [herPdfProgress, setHerPdfProgress] = useState<{ done: number; total: number } | null>(null);
 
   const loadAllStudents = useCallback(async () => {
     setLoading(true);
@@ -268,6 +270,31 @@ export function HerSemesterTab({
     }
   }
 
+  async function handleExportCombinedBoardingPassPdf() {
+    if (filteredStudents.length === 0) {
+      onNotice({
+        type: 'error',
+        text: 'Tidak ada data santri yang ditampilkan untuk dibuatkan HER pdf.',
+      });
+      return;
+    }
+    setHerPdfProgress({ done: 0, total: filteredStudents.length });
+    try {
+      await exportCombinedHerBoardingPassPdf(filteredStudents, passSettings, {
+        filterLabel: activeFilterLabel,
+        onProgress: (done, total) => setHerPdfProgress({ done, total }),
+      });
+      onNotice({
+        type: 'success',
+        text: `File HER pdf gabungan (${filteredStudents.length} boarding pass) berhasil diunduh.`,
+      });
+    } catch {
+      onNotice({ type: 'error', text: 'Gagal membuat file gabungan HER pdf.' });
+    } finally {
+      setHerPdfProgress(null);
+    }
+  }
+
   async function handleQuickDownloadJpeg(student: SantriRecord) {
     setDownloadingBsi(student.bsi);
     try {
@@ -371,11 +398,25 @@ export function HerSemesterTab({
             <button
               type="button"
               onClick={handleExportPdf}
-              disabled={loading}
+              disabled={loading || Boolean(herPdfProgress)}
               className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-800 transition hover:bg-rose-100 disabled:opacity-50"
             >
               <FileText className="h-3.5 w-3.5" />
               <span>Unduh Laporan Resmi (.pdf)</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => void handleExportCombinedBoardingPassPdf()}
+              disabled={loading || Boolean(herPdfProgress)}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-emerald-800 disabled:opacity-60"
+            >
+              <Plane className="h-3.5 w-3.5" />
+              <span>
+                {herPdfProgress
+                  ? `Membuat HER pdf (${herPdfProgress.done}/${herPdfProgress.total})...`
+                  : 'HER pdf'}
+              </span>
             </button>
           </div>
 

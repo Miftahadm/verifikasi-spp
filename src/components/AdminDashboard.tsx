@@ -29,6 +29,10 @@ import {
   type QuickActionItem,
   type SantriRecord,
 } from '../types/adm.ts';
+import {
+  exportCombinedHerBoardingPassPdf,
+  loadStoredBoardingPassSettings,
+} from '../lib/herBoardingPass.ts';
 import { BrandMark } from './BrandMark.tsx';
 import { HerSemesterTab } from './HerSemesterTab.tsx';
 
@@ -71,6 +75,7 @@ export function AdminDashboard({
   const [stats, setStats] = useState<AdminStatsSummary | null>(null);
   const [loadingStudents, setLoadingStudents] = useState(true);
   const [syncing, setSyncing] = useState(false);
+  const [herPdfProgress, setHerPdfProgress] = useState<{ done: number; total: number } | null>(null);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedClass, setSelectedClass] = useState('all');
@@ -211,6 +216,39 @@ export function AdminDashboard({
       setNotice({ type: 'error', text: 'Gagal melakukan sinkronisasi Google Sheets.' });
     } finally {
       setSyncing(false);
+    }
+  }
+
+  async function handleDownloadDisplayedHerPdf() {
+    if (students.length === 0) {
+      setNotice({
+        type: 'error',
+        text: 'Tidak ada data santri yang ditampilkan untuk dibuatkan HER pdf.',
+      });
+      return;
+    }
+
+    const filterParts: string[] = [];
+    if (selectedClass !== 'all') filterParts.push(`Kelas ${selectedClass}`);
+    if (selectedStatus !== 'all') filterParts.push(`Status ${selectedStatus}`);
+    if (searchQuery.trim()) filterParts.push(`Kata kunci "${searchQuery.trim()}"`);
+
+    setHerPdfProgress({ done: 0, total: students.length });
+    setNotice(null);
+
+    try {
+      await exportCombinedHerBoardingPassPdf(students, loadStoredBoardingPassSettings(), {
+        filterLabel: filterParts.length > 0 ? filterParts.join(', ') : 'Semua Santri',
+        onProgress: (done, total) => setHerPdfProgress({ done, total }),
+      });
+      setNotice({
+        type: 'success',
+        text: `File HER pdf gabungan (${students.length} boarding pass) berhasil diunduh.`,
+      });
+    } catch {
+      setNotice({ type: 'error', text: 'Gagal membuat file gabungan HER pdf.' });
+    } finally {
+      setHerPdfProgress(null);
     }
   }
 
@@ -596,6 +634,20 @@ export function AdminDashboard({
               <option value="nunggak">Belum Lengkap</option>
               <option value="beasiswa">Yatim / Lillah</option>
             </select>
+
+            <button
+              type="button"
+              onClick={() => void handleDownloadDisplayedHerPdf()}
+              disabled={loadingStudents || Boolean(herPdfProgress)}
+              className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-emerald-700 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-emerald-800 disabled:opacity-60"
+            >
+              <Plane className="h-3.5 w-3.5" />
+              <span>
+                {herPdfProgress
+                  ? `HER pdf (${herPdfProgress.done}/${herPdfProgress.total})`
+                  : 'HER pdf'}
+              </span>
+            </button>
           </div>
 
           {/* Student Table */}

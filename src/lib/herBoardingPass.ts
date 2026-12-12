@@ -1,3 +1,4 @@
+import { jsPDF } from 'jspdf';
 import QRCode from 'qrcode';
 import type { HerBoardingPassSettings, SantriRecord } from '../types/adm.ts';
 import { isHerSettledClient } from './herReports.ts';
@@ -175,7 +176,7 @@ function drawAirplaneIcon(
   ctx.restore();
 }
 
-function loadCorsSafeImage(url: string): Promise<HTMLImageElement | null> {
+function loadCorsSafeImage(url: string, timeoutMs = 2500): Promise<HTMLImageElement | null> {
   const cleaned = url.trim();
   if (!cleaned || !/^https?:\/\//i.test(cleaned)) {
     return Promise.resolve(null);
@@ -188,7 +189,7 @@ function loadCorsSafeImage(url: string): Promise<HTMLImageElement | null> {
   return new Promise((resolve) => {
     const img = new Image();
     img.crossOrigin = 'anonymous';
-    const timeoutId = window.setTimeout(() => resolve(null), 2500);
+    const timeoutId = window.setTimeout(() => resolve(null), timeoutMs);
     img.onload = () => {
       window.clearTimeout(timeoutId);
       resolve(img);
@@ -204,12 +205,13 @@ function loadCorsSafeImage(url: string): Promise<HTMLImageElement | null> {
 export async function renderHerBoardingPassToCanvas(
   canvas: HTMLCanvasElement,
   student: SantriRecord,
-  settings: HerBoardingPassSettings
+  settings: HerBoardingPassSettings,
+  renderOpts?: { qrCanvas?: HTMLCanvasElement; photoTimeoutMs?: number }
 ): Promise<void> {
   const WIDTH = 1600;
   const HEIGHT = 740;
-  canvas.width = WIDTH;
-  canvas.height = HEIGHT;
+  if (canvas.width !== WIDTH) canvas.width = WIDTH;
+  if (canvas.height !== HEIGHT) canvas.height = HEIGHT;
 
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
@@ -482,7 +484,9 @@ export async function renderHerBoardingPassToCanvas(
   ctx.strokeStyle = palette.accentBorder;
   ctx.stroke();
 
-  const photoImg = student.linkFoto ? await loadCorsSafeImage(student.linkFoto) : null;
+  const photoImg = student.linkFoto
+    ? await loadCorsSafeImage(student.linkFoto, renderOpts?.photoTimeoutMs ?? 2500)
+    : null;
   if (photoImg) {
     ctx.save();
     drawRoundedRectPath(ctx, photoBoxX + 3, bottomStubY + 3, photoBoxSize - 6, photoBoxSize - 6, {
@@ -541,7 +545,7 @@ export async function renderHerBoardingPassToCanvas(
     sppTerbayar: sppPaidText,
   });
 
-  const qrCanvas = document.createElement('canvas');
+  const qrCanvas = renderOpts?.qrCanvas ?? document.createElement('canvas');
   await QRCode.toCanvas(qrCanvas, qrPayload, {
     width: qrSize,
     margin: 1,
@@ -582,4 +586,93 @@ export async function downloadHerBoardingPassJpeg(
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
+}
+
+export async function exportCombinedHerBoardingPassPdf(
+  students: SantriRecord[],
+  settings: HerBoardingPassSettings,
+  options?: {
+    filterLabel?: string;
+    onProgress?: (completed: number, total: number) => void;
+  }
+): Promise<void> {
+  if (students.length === 0) return;
+
+  const doc = new jsPDF({
+    orientation: 'portrait',
+    unit: 'mm',
+    format: 'a4',
+    compress: true,
+  });
+
+  const pageWidth = doc.internal.pageSize.getWidth(); // 210 mm
+  const cardsPerPage = 3;
+  const cardWidthMm = 186;
+  const cardHeightMm = (cardWidthMm * 740) / 1600; // ~86.025 mm
+  const marginX = (pageWidth - cardWidthMm) / 2; // 12 mm
+  const startY = 11;
+  const gapY = 7;
+  const totalPages = Math.ceil(students.length / cardsPerPage);
+
+  const offscreen = document.createElement('canvas');
+  const qrCanvas = document.createElement('canvas');
+
+  for (let idx = 0; idx < students.length; idx++) {
+    const slot = idx % cardsPerPage;
+    if (idx > 0 && slot === 0) {
+      doc.addPage();
+    }
+
+    const student = students[idx];
+    await renderHerBoardingPassToCanvas(offscreen, student, settings, {
+      qrCanvas,
+      photoTimeoutMs: 1000,
+    });
+
+    const jpegDataUrl = offscreen.toDataURL('image/jpeg', 0.88);
+    const cardY = startY + slot * (cardHeightMm + gapY);
+
+    doc.addImage(jpegDataUrl, 'JPEG', marginX, cardY, cardWidthMm, cardHeightMm, undefined, 'FAST');
+
+    // Subtle dashed cut line between cards on the page
+    if (slot < cardsPerPage - 1 && idx + 1 < students.length) {
+      const cutY = cardY + cardHeightMm + gapY / 2;
+      doc.saveGraphicsState();
+      doc.setDrawColor(203, 213, 225);
+      doc.setLineWidth(0.25);
+      doc.setLineDashPattern([2, 2], 0);
+      doc.line(marginX, cutY, marginX + cardWidthMm, cutY);
+      doc.restoreGraphicsState();
+    }
+
+    // Draw page footer once when finishing a page or the final card
+    if (slot === cardsPerPage - 1 || idx === students.length - 1) {
+      const currentPage = Math.floor(idx / cardsPerPage) + 1;
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8);
+      doc.setTextColor(100, 116, 139);
+      const filterText = options?.filterLabel ? ` · Filter: ${options.filterLabel}` : '';
+      doc.text(
+        `${settings.institutionTitle} · HER Boarding Pass (${students.length} Santri)${filterText}`,
+        marginX,
+        291.5
+      );
+      doc.text(`Halaman ${currentPage} / ${totalPages}`, pageWidth - marginX, 291.5, {
+        align: 'right',
+      });
+    }
+
+    options?.onProgress?.(idx + 1, students.length);
+
+    // Yield periodically to keep browser UI responsive during large batches
+    if (idx % 4 === 3) {
+      await new Promise((resolve) => window.setTimeout(resolve, 0));
+    }
+  }
+
+  const now = new Date();
+  const stamp = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
+    now.getDate()
+  ).padStart(2, '0')}`;
+  doc.save(`HER-Boarding-Pass-Gabungan-${stamp}.pdf`);
 }
