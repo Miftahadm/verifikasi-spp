@@ -133,6 +133,11 @@ export interface HerBoardingPassSettings {
   notedText: string;
   termsText: string;
   theme: HerBoardingPassTheme;
+  showKeteranganHer: boolean;
+  keteranganHerText: string;
+  showStatusHer: boolean;
+  statusHerText: string;
+  showNoted: boolean;
 }
 
 

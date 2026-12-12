@@ -12,6 +12,11 @@ export const DEFAULT_BOARDING_PASS_SETTINGS: HerBoardingPassSettings = {
   notedText: 'Lunas HER Kenaikan Kelas adalah Syarat Masuk Pondok Tahun Ajaran Baru 2025/2026',
   termsText: 'Syarat dan ketentuan (S/K) berlaku.',
   theme: 'garuda-green',
+  showKeteranganHer: true,
+  keteranganHerText: '',
+  showStatusHer: true,
+  statusHerText: '',
+  showNoted: true,
 };
 
 export function loadStoredBoardingPassSettings(): HerBoardingPassSettings {
@@ -33,14 +38,21 @@ export function loadStoredBoardingPassSettings(): HerBoardingPassSettings {
           ? parsed.backToSchoolLabel.trim()
           : DEFAULT_BOARDING_PASS_SETTINGS.backToSchoolLabel,
       notedText:
-        typeof parsed.notedText === 'string' && parsed.notedText.trim()
-          ? parsed.notedText.trim()
+        typeof parsed.notedText === 'string'
+          ? parsed.notedText
           : DEFAULT_BOARDING_PASS_SETTINGS.notedText,
       termsText:
         typeof parsed.termsText === 'string' && parsed.termsText.trim()
           ? parsed.termsText.trim()
           : DEFAULT_BOARDING_PASS_SETTINGS.termsText,
       theme: parsed.theme === 'garuda-navy' ? 'garuda-navy' : 'garuda-green',
+      showKeteranganHer:
+        typeof parsed.showKeteranganHer === 'boolean' ? parsed.showKeteranganHer : true,
+      keteranganHerText:
+        typeof parsed.keteranganHerText === 'string' ? parsed.keteranganHerText : '',
+      showStatusHer: typeof parsed.showStatusHer === 'boolean' ? parsed.showStatusHer : true,
+      statusHerText: typeof parsed.statusHerText === 'string' ? parsed.statusHerText : '',
+      showNoted: typeof parsed.showNoted === 'boolean' ? parsed.showNoted : true,
     };
   } catch {
     return DEFAULT_BOARDING_PASS_SETTINGS;
@@ -236,10 +248,18 @@ export async function renderHerBoardingPassToCanvas(
       };
 
   const settled = isHerSettledClient(student);
-  const statusDisplay = settled
+  const autoStatusDisplay = settled
     ? student.sudahHer.trim() || 'Sudah HER'
     : student.sudahHer.trim() || 'Belum HER';
-  const statusColor = settled ? palette.accent : '#C2410C';
+  const customStatusText = settings.statusHerText.trim();
+  const statusDisplay = customStatusText || autoStatusDisplay;
+  const statusColor = customStatusText
+    ? customStatusText.toLowerCase().includes('belum')
+      ? '#C2410C'
+      : palette.accent
+    : settled
+      ? palette.accent
+      : '#C2410C';
 
   // Solid white base so JPEG export never produces black corners
   ctx.fillStyle = '#FFFFFF';
@@ -342,7 +362,9 @@ export async function renderHerBoardingPassToCanvas(
   ctx.fillStyle = labelColor;
   ctx.fillText('DATE PRINTED', leftX, row1Y);
   ctx.fillText('SPP Terbayar:', leftX + 340, row1Y);
-  ctx.fillText('Keterangan HER', leftX + 795, row1Y);
+  if (settings.showKeteranganHer) {
+    ctx.fillText('Keterangan HER', leftX + 795, row1Y);
+  }
 
   const row1ValY = row1Y + 42;
   ctx.font = '700 32px "Inter", "Segoe UI", Arial, sans-serif';
@@ -352,9 +374,11 @@ export async function renderHerBoardingPassToCanvas(
   const sppPaidText = student.sppSudahDibayarkanKet.trim() || student.sppSudahDibayarkan.trim() || '-';
   ctx.fillText(sppPaidText.slice(0, 26), leftX + 340, row1ValY);
 
-  const herKetRaw = student.herKelas.trim();
+  const herKetRaw = settings.keteranganHerText.trim() || student.herKelas.trim();
   const herKetDisplay = herKetRaw ? herKetRaw.replace(/,/g, '') : '-';
-  ctx.fillText(herKetDisplay.slice(0, 14), leftX + 795, row1ValY);
+  if (settings.showKeteranganHer) {
+    ctx.fillText(herKetDisplay.slice(0, 14), leftX + 795, row1ValY);
+  }
 
   // Row 2: PASSENGER NAME
   const row2Y = row1ValY + 72;
@@ -434,18 +458,20 @@ export async function renderHerBoardingPassToCanvas(
   const stubTitleLines = wrapTextLines(ctx, settings.institutionTitle, stubMaxW, 1);
   ctx.fillText(stubTitleLines[0], stubX, padY + headerH + 46);
 
-  // Status HER
+  // Status HER (optional)
   const stubStatusY = padY + headerH + 102;
-  ctx.font = '500 19px "Inter", "Segoe UI", Arial, sans-serif';
-  ctx.fillStyle = labelColor;
-  ctx.fillText('Status HER', stubX, stubStatusY);
+  if (settings.showStatusHer) {
+    ctx.font = '500 19px "Inter", "Segoe UI", Arial, sans-serif';
+    ctx.fillStyle = labelColor;
+    ctx.fillText('Status HER', stubX, stubStatusY);
 
-  ctx.font = '800 30px "Inter", "Segoe UI", Arial, sans-serif';
-  ctx.fillStyle = statusColor;
-  ctx.fillText(statusDisplay, stubX, stubStatusY + 34);
+    ctx.font = '800 30px "Inter", "Segoe UI", Arial, sans-serif';
+    ctx.fillStyle = statusColor;
+    ctx.fillText(statusDisplay.slice(0, 22), stubX, stubStatusY + 34);
+  }
 
-  // BSIVA
-  const stubBsivaY = stubStatusY + 96;
+  // BSIVA (shifts up smoothly if Status HER is hidden)
+  const stubBsivaY = settings.showStatusHer ? stubStatusY + 96 : stubStatusY;
   ctx.font = '500 19px "Inter", "Segoe UI", Arial, sans-serif';
   ctx.fillStyle = labelColor;
   ctx.fillText('BSIVA', stubX, stubBsivaY);
@@ -454,18 +480,20 @@ export async function renderHerBoardingPassToCanvas(
   ctx.fillStyle = valueColor;
   ctx.fillText(student.bsi, stubX, stubBsivaY + 32);
 
-  // NOTED (s/k):
+  // NOTED (s/k): (optional & editable)
   const stubNotedY = stubBsivaY + 88;
-  ctx.font = '500 18px "Inter", "Segoe UI", Arial, sans-serif';
-  ctx.fillStyle = labelColor;
-  ctx.fillText('NOTED (s/k):', stubX, stubNotedY);
+  if (settings.showNoted) {
+    ctx.font = '500 18px "Inter", "Segoe UI", Arial, sans-serif';
+    ctx.fillStyle = labelColor;
+    ctx.fillText('NOTED (s/k):', stubX, stubNotedY);
 
-  ctx.font = '700 19px "Inter", "Segoe UI", Arial, sans-serif';
-  ctx.fillStyle = valueColor;
-  const notedLines = wrapTextLines(ctx, settings.notedText, stubMaxW, 3);
-  notedLines.forEach((line, idx) => {
-    ctx.fillText(line, stubX, stubNotedY + 30 + idx * 25);
-  });
+    ctx.font = '700 19px "Inter", "Segoe UI", Arial, sans-serif';
+    ctx.fillStyle = valueColor;
+    const notedLines = wrapTextLines(ctx, settings.notedText.trim() || '-', stubMaxW, 3);
+    notedLines.forEach((line, idx) => {
+      ctx.fillText(line, stubX, stubNotedY + 30 + idx * 25);
+    });
+  }
 
   // Bottom Stub Row: Photo Box + Dynamic QR Code
   const bottomStubY = padY + cardH - 210;
@@ -539,8 +567,8 @@ export async function renderHerBoardingPassToCanvas(
     bsiva: student.bsi,
     nama: student.nama,
     kelas: student.kelas,
-    statusHer: statusDisplay,
-    herKelas: herKetDisplay,
+    ...(settings.showStatusHer ? { statusHer: statusDisplay } : {}),
+    ...(settings.showKeteranganHer ? { herKelas: herKetDisplay } : {}),
     herNaikKelas: student.herNaikKelas || '-',
     sppTerbayar: sppPaidText,
   });
