@@ -4,8 +4,11 @@ import {
   ChevronDown,
   ChevronUp,
   Clock,
+  Download,
   ExternalLink,
+  Loader2,
   MessageCircle,
+  Plane,
   Search,
   ShieldCheck,
   X,
@@ -16,16 +19,22 @@ import {
   mergeWalsanWithCloudOverride,
   subscribeStudentOverride,
 } from '../lib/cloudSync.ts';
+import {
+  downloadHerBoardingPassJpeg,
+  renderHerBoardingPassToCanvas,
+} from '../lib/herBoardingPass.ts';
 import { formatJumlahNunggakDisplay } from '../lib/sppDisplay.ts';
 import {
   SPP_TARGET_MONTHS,
   type AppConfig,
+  type HerBoardingPassSettings,
   type WalsanSantriResult,
 } from '../types/adm.ts';
 import { BrandMark } from './BrandMark.tsx';
 
 interface WalsanSearchViewProps {
   config: AppConfig;
+  herPassSettings: HerBoardingPassSettings;
   cloudSyncVersion?: number;
   onLogoClick?: () => void;
 }
@@ -39,6 +48,7 @@ function isSettledValue(value: string): boolean {
 
 export function WalsanSearchView({
   config,
+  herPassSettings,
   cloudSyncVersion = 0,
   onLogoClick,
 }: WalsanSearchViewProps) {
@@ -47,10 +57,14 @@ export function WalsanSearchView({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [result, setResult] = useState<WalsanSantriResult | null>(null);
   const [showGanjil, setShowGanjil] = useState(false);
+  const [renderingPass, setRenderingPass] = useState(false);
+  const [downloadingPass, setDownloadingPass] = useState(false);
 
+  const boardingPassCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const baseStudentRef = useRef<WalsanSantriResult | null>(null);
   const lastSyncVersionRef = useRef<number>(cloudSyncVersion);
   const activeBsi = result?.bsi ?? null;
+  const showBoardingPassPreview = config.showWalsanBoardingPass !== false;
 
   useEffect(() => {
     if (!activeBsi) return;
@@ -98,6 +112,26 @@ export function WalsanSearchView({
     };
   }, [cloudSyncVersion, activeBsi]);
 
+  useEffect(() => {
+    if (!result || !showBoardingPassPreview || !boardingPassCanvasRef.current) return;
+    let cancelled = false;
+    setRenderingPass(true);
+
+    void renderHerBoardingPassToCanvas(
+      boardingPassCanvasRef.current,
+      result,
+      herPassSettings
+    ).finally(() => {
+      if (!cancelled) {
+        setRenderingPass(false);
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [result, herPassSettings, showBoardingPassPreview]);
+
   async function handleSearch(e: FormEvent) {
     e.preventDefault();
     const cleaned = bsiQuery.trim();
@@ -136,6 +170,16 @@ export function WalsanSearchView({
       setErrorMsg('Gagal menghubungi server. Periksa koneksi internet atau coba lagi.');
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function handleDownloadBoardingPass() {
+    if (!result) return;
+    setDownloadingPass(true);
+    try {
+      await downloadHerBoardingPassJpeg(result, herPassSettings);
+    } finally {
+      setDownloadingPass(false);
     }
   }
 
@@ -457,6 +501,51 @@ export function WalsanSearchView({
                 </div>
               )}
             </div>
+
+            {/* Pratinjau Boarding Pass HER Kelas (Controlled by Admin "Look" toggle) */}
+            {showBoardingPassPreview && (
+              <div className="mt-6 rounded-xl border border-emerald-200 bg-emerald-50/35 p-4 sm:p-5">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5">
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-emerald-100 text-emerald-700">
+                      <Plane className="h-4 w-4" />
+                    </div>
+                    <div>
+                      <h3 className="text-sm font-semibold text-slate-900">
+                        Pratinjau Boarding Pass HER Kelas
+                      </h3>
+                      <p className="text-[11px] text-slate-500">
+                        {result.nama} · {result.kelas || '-'} · BSIVA {result.bsi}
+                      </p>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => void handleDownloadBoardingPass()}
+                    disabled={downloadingPass}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-emerald-800 disabled:opacity-60"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    <span>
+                      {downloadingPass ? 'Membuat JPEG...' : 'Unduh Boarding Pass (.jpg)'}
+                    </span>
+                  </button>
+                </div>
+
+                <div className="relative mt-3 overflow-hidden rounded-xl border border-slate-200 bg-slate-100 p-2">
+                  {renderingPass && (
+                    <div className="absolute inset-0 z-10 flex items-center justify-center bg-white/70">
+                      <Loader2 className="h-6 w-6 animate-spin text-teal-700" />
+                    </div>
+                  )}
+                  <canvas
+                    ref={boardingPassCanvasRef}
+                    className="block h-auto w-full rounded-lg bg-white shadow-xs"
+                  />
+                </div>
+              </div>
+            )}
 
             {/* WhatsApp confirmation footer */}
             {config.contactWhatsapp && (

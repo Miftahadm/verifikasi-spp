@@ -10,6 +10,7 @@ import {
   type MonthlyPayments,
   type SantriRecord,
   type SppTargetMonth,
+  type WalsanSantriResult,
 } from '../../src/types/adm.ts';
 import { MemoryCache } from './cache.ts';
 import {
@@ -35,26 +36,7 @@ interface PersistedSheetState {
   lastSyncedAt: string;
 }
 
-export interface WalsanSantriResult {
-  kelas: string;
-  bsi: string;
-  rekBsiva: string;
-  nama: string;
-  sppNominal: string;
-  jumlahNunggak: string;
-  tunggakanSampaiJuni: string;
-  tagihanSpp: string;
-  sppSudahDibayarkan: string;
-  sppSudahDibayarkanKet: string;
-  nunggakBulanCount: number;
-  kodeStatus: string;
-  sudahHer: string;
-  saldoCashless: string;
-  payments: MonthlyPayments;
-  semesterGanjil: SantriRecord['semesterGanjil'];
-  isBeasiswa: boolean;
-  paidTargetMonths: number;
-}
+export type { WalsanSantriResult };
 
 function getDataDir(): string {
   if (process.env.ADM_DATA_DIR?.trim()) {
@@ -311,6 +293,9 @@ export async function findStudentByBsi(rawQuery: string): Promise<WalsanSantriRe
     nunggakBulanCount: match.nunggakBulanCount,
     kodeStatus: match.kodeStatus,
     sudahHer: match.sudahHer,
+    herKelas: match.herKelas,
+    herNaikKelas: match.herNaikKelas,
+    linkFoto: match.linkFoto,
     saldoCashless: match.saldoCashless,
     payments: { ...match.payments },
     semesterGanjil: { ...match.semesterGanjil },

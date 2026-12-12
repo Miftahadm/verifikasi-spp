@@ -3,7 +3,9 @@ import autoTable from 'jspdf-autotable';
 import writeXlsxFile, { type Row } from 'write-excel-file/browser';
 import type { SantriRecord } from '../types/adm.ts';
 
-export function isHerSettledClient(student: SantriRecord): boolean {
+export function isHerSettledClient(
+  student: Pick<SantriRecord, 'sudahHer' | 'herNaikKelas'>
+): boolean {
   const primary = student.sudahHer.trim().toLowerCase();
   const secondary = student.herNaikKelas.trim().toLowerCase();
   const isSettledText = (val: string) =>

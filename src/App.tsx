@@ -36,6 +36,7 @@ const INITIAL_CONFIG: AppConfig = {
       url: 'https://wa.me/6281532920683',
     },
   ],
+  showWalsanBoardingPass: true,
   updatedAt: '',
 };
 
@@ -218,6 +219,7 @@ function AppContent() {
         ) : (
           <WalsanSearchView
             config={config}
+            herPassSettings={herPassSettings}
             cloudSyncVersion={cloudSyncVersion}
             onLogoClick={handleOpenAdmin}
           />

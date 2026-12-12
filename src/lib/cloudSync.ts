@@ -113,6 +113,7 @@ function sanitizeAppConfigForFirestore(config: AppConfig, uid: string) {
     ).slice(0, 100),
     contactWhatsapp: cleanWhatsapp.length >= 8 ? cleanWhatsapp : '6281532920683',
     quickActions: cleanQuickActions,
+    showWalsanBoardingPass: config.showWalsanBoardingPass !== false,
     updatedBy: uid,
     updatedAt: serverTimestamp(),
   };
@@ -181,6 +182,8 @@ function parseAppConfigDoc(raw: Record<string, unknown>): AppConfig {
             )
         )
       : [],
+    showWalsanBoardingPass:
+      typeof raw.showWalsanBoardingPass === 'boolean' ? raw.showWalsanBoardingPass : true,
     updatedAt: timestampToIso(raw.updatedAt),
   };
 }
@@ -456,6 +459,8 @@ export function mergeWalsanWithCloudOverride(
     ...student,
     payments: { ...override.payments },
     sudahHer: override.sudahHer,
+    herKelas: override.herKelas,
+    herNaikKelas: override.herNaikKelas,
     paidTargetMonths,
   };
 }

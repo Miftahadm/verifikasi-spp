@@ -69,6 +69,7 @@ service cloud.firestore {
         'searchPlaceholder',
         'contactWhatsapp',
         'quickActions',
+        'showWalsanBoardingPass',
         'updatedBy',
         'updatedAt'
       ]) &&
@@ -81,6 +82,7 @@ service cloud.firestore {
         'searchPlaceholder',
         'contactWhatsapp',
         'quickActions',
+        'showWalsanBoardingPass',
         'updatedBy',
         'updatedAt'
       ]) &&
@@ -93,6 +95,7 @@ service cloud.firestore {
       data.contactWhatsapp is string && data.contactWhatsapp.size() >= 8 && data.contactWhatsapp.size() <= 20 &&
       data.contactWhatsapp.matches('^[0-9]+$') &&
       isValidQuickActionsList(data.quickActions) &&
+      data.showWalsanBoardingPass is bool &&
       isValidId(data.updatedBy) &&
       data.updatedBy == request.auth.uid &&
       data.updatedAt is timestamp &&
@@ -236,6 +239,7 @@ service cloud.firestore {
             'searchPlaceholder',
             'contactWhatsapp',
             'quickActions',
+            'showWalsanBoardingPass',
             'updatedBy',
             'updatedAt'
           ])

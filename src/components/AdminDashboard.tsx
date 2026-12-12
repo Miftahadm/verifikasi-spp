@@ -7,7 +7,6 @@ import {
   CloudOff,
   Database,
   Edit3,
-  Eye,
   KeyRound,
   LayoutGrid,
   LogOut,
@@ -34,7 +33,6 @@ import {
   fetchAllCloudStudentOverrides,
   mergeStudentWithCloudOverride,
   saveCloudAppConfig,
-  saveCloudHerPassSettings,
   saveCloudStudentOverride,
   saveCloudSyncHeartbeat,
 } from '../lib/cloudSync.ts';
@@ -52,7 +50,6 @@ import {
   type SantriRecord,
 } from '../types/adm.ts';
 import { BrandMark } from './BrandMark.tsx';
-import { HerBoardingPassModal } from './HerBoardingPassModal.tsx';
 import { HerSemesterTab } from './HerSemesterTab.tsx';
 
 interface AdminDashboardProps {
@@ -113,7 +110,7 @@ export function AdminDashboard({
 
   // Payment editor modal state
   const [editingStudent, setEditingStudent] = useState<SantriRecord | null>(null);
-  const [previewStudent, setPreviewStudent] = useState<SantriRecord | null>(null);
+  const [togglingLook, setTogglingLook] = useState(false);
   const [paymentDraft, setPaymentDraft] = useState<MonthlyPayments>({
     JAN: '',
     FEB: '',
@@ -491,6 +488,62 @@ export function AdminDashboard({
     }
   }
 
+  async function handleToggleLook() {
+    if (togglingLook) return;
+    const nextShow = !(config.showWalsanBoardingPass !== false);
+    const optimisticConfig: AppConfig = {
+      ...config,
+      showWalsanBoardingPass: nextShow,
+    };
+    onConfigUpdated(optimisticConfig);
+    setTogglingLook(true);
+    setNotice(null);
+
+    try {
+      const res = await fetch('/api/admin/config', {
+        method: 'PUT',
+        headers: authHeaders,
+        body: JSON.stringify({ showWalsanBoardingPass: nextShow }),
+      });
+
+      if (res.status === 401) {
+        onLogout();
+        return;
+      }
+
+      const data = (await res.json()) as { config?: AppConfig; error?: string };
+      if (!res.ok || !data.config) {
+        onConfigUpdated(config);
+        setNotice({
+          type: 'error',
+          text: data.error || 'Gagal memperbarui pengaturan Look.',
+        });
+        return;
+      }
+
+      if (isCloudAdmin) {
+        await saveCloudAppConfig(data.config);
+        await saveCloudSyncHeartbeat('look_toggle', stats?.totalStudents ?? students.length);
+      }
+
+      onConfigUpdated(data.config);
+      setNotice({
+        type: 'success',
+        text: nextShow
+          ? 'Look Aktif: Pratinjau Boarding Pass HER Kelas kini ditampilkan pada hasil Cek SPP Wali Santri.'
+          : 'Look Nonaktif: Pratinjau Boarding Pass HER Kelas disembunyikan dari hasil Cek SPP Wali Santri.',
+      });
+    } catch {
+      onConfigUpdated(config);
+      setNotice({
+        type: 'error',
+        text: 'Kesalahan jaringan saat memperbarui pengaturan Look.',
+      });
+    } finally {
+      setTogglingLook(false);
+    }
+  }
+
   async function handleTestTelegram() {
     setTestingAlert(true);
     setNotice(null);
@@ -575,29 +628,19 @@ export function AdminDashboard({
 
             <button
               type="button"
-              onClick={() => {
-                const next = {
-                  ...herPassSettings,
-                  showKeteranganHer: !herPassSettings.showKeteranganHer,
-                };
-                onHerPassSettingsChange(next);
-                if (isCloudAdmin) {
-                  void saveCloudHerPassSettings(next)
-                    .then(() => saveCloudSyncHeartbeat('her_pass_settings', students.length))
-                    .catch(() => {
-                      // Local update still applied; cloud retry available via Sync
-                    });
-                }
-              }}
-              title="Tampilkan / Sembunyikan Keterangan HER pada Boarding Pass"
-              className={`inline-flex items-center justify-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
-                herPassSettings.showKeteranganHer
+              onClick={() => void handleToggleLook()}
+              disabled={togglingLook}
+              title="Tampilkan / Sembunyikan Pratinjau Boarding Pass HER Kelas pada hasil Cek SPP Wali Santri"
+              className={`inline-flex items-center justify-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition disabled:opacity-60 ${
+                config.showWalsanBoardingPass !== false
                   ? 'border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
                   : 'border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100'
               }`}
             >
               <Plane className="h-3.5 w-3.5" />
-              <span>Look: {herPassSettings.showKeteranganHer ? 'Aktif (Tampil)' : 'Nonaktif (Sembunyikan)'}</span>
+              <span>
+                Look: {config.showWalsanBoardingPass !== false ? 'Aktif (Tampil)' : 'Nonaktif (Sembunyikan)'}
+              </span>
             </button>
           </div>
 
@@ -891,24 +934,14 @@ export function AdminDashboard({
                           );
                         })}
                         <td className="px-4 py-3 text-right">
-                          <div className="inline-flex items-center justify-end gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => setPreviewStudent(student)}
-                              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition hover:border-emerald-600 hover:text-emerald-700"
-                            >
-                              <Eye className="h-3.5 w-3.5" />
-                              <span>View</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => openPaymentEditor(student)}
-                              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition hover:border-teal-600 hover:text-teal-700"
-                            >
-                              <Edit3 className="h-3.5 w-3.5" />
-                              <span>Edit SPP</span>
-                            </button>
-                          </div>
+                          <button
+                            type="button"
+                            onClick={() => openPaymentEditor(student)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition hover:border-teal-600 hover:text-teal-700"
+                          >
+                            <Edit3 className="h-3.5 w-3.5" />
+                            <span>Edit SPP</span>
+                          </button>
                         </td>
                       </tr>
                     ))
@@ -1452,20 +1485,6 @@ export function AdminDashboard({
         </div>
       )}
 
-      {/* Boarding Pass Preview & JPEG Download Modal */}
-      <HerBoardingPassModal
-        student={previewStudent}
-        settings={herPassSettings}
-        onChangeTheme={(theme) => onHerPassSettingsChange({ ...herPassSettings, theme })}
-        onUpdateSettings={onHerPassSettingsChange}
-        onClose={() => setPreviewStudent(null)}
-        onDownloaded={(downloadedStudent) =>
-          setNotice({
-            type: 'success',
-            text: `Boarding pass JPEG untuk ${downloadedStudent.nama} berhasil diunduh.`,
-          })
-        }
-      />
     </main>
   );
 }

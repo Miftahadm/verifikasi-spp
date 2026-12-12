@@ -51,6 +51,10 @@
           "type": "array",
           "description": "Quick action link items shown below search (max 6)."
         },
+        "showWalsanBoardingPass": {
+          "type": "boolean",
+          "description": "Controls visibility of HER Boarding Pass preview on Walsan search results."
+        },
         "updatedBy": {
           "type": "string",
           "maxLength": 128,
@@ -72,6 +76,7 @@
         "searchPlaceholder",
         "contactWhatsapp",
         "quickActions",
+        "showWalsanBoardingPass",
         "updatedBy",
         "updatedAt"
       ]

@@ -64,6 +64,7 @@ export interface AppConfig {
   searchPlaceholder: string;
   contactWhatsapp: string;
   quickActions: QuickActionItem[];
+  showWalsanBoardingPass: boolean;
   updatedAt: string;
 }
 
@@ -104,12 +105,28 @@ export interface WalsanSantriResult {
   nunggakBulanCount: number;
   kodeStatus: string;
   sudahHer: string;
+  herKelas: string;
+  herNaikKelas: string;
+  linkFoto: string;
   saldoCashless: string;
   payments: MonthlyPayments;
   semesterGanjil: SantriRecord['semesterGanjil'];
   isBeasiswa: boolean;
   paidTargetMonths: number;
 }
+
+export type BoardingPassStudentData = Pick<
+  SantriRecord,
+  | 'bsi'
+  | 'nama'
+  | 'kelas'
+  | 'sppSudahDibayarkan'
+  | 'sppSudahDibayarkanKet'
+  | 'sudahHer'
+  | 'herKelas'
+  | 'herNaikKelas'
+  | 'linkFoto'
+>;
 
 export interface AdminStudentsResponse {
   students: SantriRecord[];

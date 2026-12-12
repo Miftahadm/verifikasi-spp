@@ -1,6 +1,10 @@
 import { jsPDF } from 'jspdf';
 import QRCode from 'qrcode';
-import type { HerBoardingPassSettings, SantriRecord } from '../types/adm.ts';
+import type {
+  BoardingPassStudentData,
+  HerBoardingPassSettings,
+  SantriRecord,
+} from '../types/adm.ts';
 import { isHerSettledClient } from './herReports.ts';
 
 export const HER_SETTINGS_STORAGE_KEY = 'validator_spp_her_pass_settings';
@@ -216,7 +220,7 @@ function loadCorsSafeImage(url: string, timeoutMs = 2500): Promise<HTMLImageElem
 
 export async function renderHerBoardingPassToCanvas(
   canvas: HTMLCanvasElement,
-  student: SantriRecord,
+  student: BoardingPassStudentData,
   settings: HerBoardingPassSettings,
   renderOpts?: { qrCanvas?: HTMLCanvasElement; photoTimeoutMs?: number }
 ): Promise<void> {
@@ -595,7 +599,7 @@ export async function renderHerBoardingPassToCanvas(
 }
 
 export async function downloadHerBoardingPassJpeg(
-  student: SantriRecord,
+  student: BoardingPassStudentData,
   settings: HerBoardingPassSettings
 ): Promise<void> {
   const offscreen = document.createElement('canvas');

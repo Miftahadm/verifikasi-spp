@@ -131,20 +131,23 @@ describe('adm 2027 API Integration Tests (Walsan & Admin)', () => {
     expect(walsanVerify.body.student.payments.JAN).toBe('2027.01.15');
     expect(walsanVerify.body.student.payments.FEB).toBe('2027.02.14');
 
-    // Update UI config and verify public config endpoint reflects update
+    // Update UI config + Look toggle and verify public config endpoint reflects update
     const cfgPut = await request(app)
       .put('/api/admin/config')
       .set('Authorization', `Bearer ${adminToken}`)
       .send({
         appName: 'adm 2027 Custom',
         buttonLayout: 'grid-cards',
+        showWalsanBoardingPass: false,
       });
     expect(cfgPut.status).toBe(200);
     expect(cfgPut.body.config.appName).toBe('adm 2027 Custom');
     expect(cfgPut.body.config.buttonLayout).toBe('grid-cards');
+    expect(cfgPut.body.config.showWalsanBoardingPass).toBe(false);
 
     const cfgPublic = await request(app).get('/api/config');
     expect(cfgPublic.body.appName).toBe('adm 2027 Custom');
+    expect(cfgPublic.body.showWalsanBoardingPass).toBe(false);
   });
 
   it('blocks unauthenticated HER writes and allows authenticated Admin to update HER Semester fields', async () => {
@@ -171,5 +174,7 @@ describe('adm 2027 API Integration Tests (Walsan & Admin)', () => {
     const walsanHerVerify = await request(app).get('/api/walsan/search?bsi=00220111045');
     expect(walsanHerVerify.status).toBe(200);
     expect(walsanHerVerify.body.student.sudahHer).toBe('Sudah HER');
+    expect(walsanHerVerify.body.student.herKelas).toBe('4,020,000');
+    expect(walsanHerVerify.body.student.herNaikKelas).toBe('Sudah');
   });
 });

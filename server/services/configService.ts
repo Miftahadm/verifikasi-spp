@@ -32,6 +32,7 @@ export const DEFAULT_APP_CONFIG: AppConfig = {
       url: 'https://wa.me/6281532920683',
     },
   ],
+  showWalsanBoardingPass: true,
   updatedAt: new Date().toISOString(),
 };
 
@@ -128,6 +129,10 @@ export function getAppConfig(): AppConfig {
               url: sanitizeActionUrl(typeof item.url === 'string' ? item.url : '#'),
             }))
         : DEFAULT_APP_CONFIG.quickActions,
+      showWalsanBoardingPass:
+        typeof parsed.showWalsanBoardingPass === 'boolean'
+          ? parsed.showWalsanBoardingPass
+          : DEFAULT_APP_CONFIG.showWalsanBoardingPass,
       updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : DEFAULT_APP_CONFIG.updatedAt,
     };
   } catch {
@@ -174,6 +179,10 @@ export function updateAppConfig(patch: Partial<AppConfig>): AppConfig {
             url: sanitizeActionUrl(typeof item.url === 'string' ? item.url : '#'),
           }))
       : current.quickActions,
+    showWalsanBoardingPass:
+      typeof patch.showWalsanBoardingPass === 'boolean'
+        ? patch.showWalsanBoardingPass
+        : current.showWalsanBoardingPass,
     updatedAt: new Date().toISOString(),
   };
 
