@@ -25,9 +25,20 @@ async function startServer() {
       res.sendFile(path.join(distDir, 'index.html'));
     });
   } else {
+    const allowedHosts = ['.run.app', 'localhost', '127.0.0.1'];
+    if (process.env.APP_URL) {
+      try {
+        allowedHosts.push(new URL(process.env.APP_URL).hostname);
+      } catch {
+        // Ignore invalid APP_URL
+      }
+    }
+
     const vite = await createViteServer({
       server: {
         middlewareMode: true,
+        allowedHosts,
+        ws: { server: httpServer },
         hmr: process.env.DISABLE_HMR === 'true' ? false : { server: httpServer },
       },
       appType: 'spa',

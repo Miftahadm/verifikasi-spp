@@ -15,8 +15,8 @@ export default defineConfig(() => {
         includeAssets: ['icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png'],
         manifest: {
           id: '/',
-          name: 'adm 2027 — ADM Hub Webify',
-          short_name: 'adm 2027',
+          name: 'Validator SPP — ADM Hub Webify',
+          short_name: 'Validator SPP',
           description: 'Portal pencarian status SPP santri berbasis nomor BSI untuk Walsan dan manajemen administrasi terintegrasi Google Sheets.',
           theme_color: '#0F766E',
           background_color: '#F8FAFC',

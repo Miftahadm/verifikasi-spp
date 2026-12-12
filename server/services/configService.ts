@@ -10,7 +10,7 @@ function getConfigFile(): string {
 }
 
 export const DEFAULT_APP_CONFIG: AppConfig = {
-  appName: 'adm 2027',
+  appName: 'Validator SPP',
   subtitle: 'ADM Hub Webify',
   description:
     'Portal pencarian instan status pembayaran SPP santri berbasis nomor BSI untuk Wali Santri dan manajemen administrasi terpadu.',

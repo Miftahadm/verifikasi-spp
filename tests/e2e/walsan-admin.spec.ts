@@ -1,10 +1,10 @@
 import { expect, test } from '@playwright/test';
 
-test.describe('adm 2027 E2E Flows (Walsan & Admin)', () => {
+test.describe('Validator SPP E2E Flows (Walsan & Admin)', () => {
   test('Walsan searches student by BSI and sees Read-Only JAN-JUNI SPP grid', async ({ page }) => {
     await page.goto('http://localhost:3000');
 
-    await expect(page.getByRole('heading', { name: /adm 2027/i })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /Validator SPP/i })).toBeVisible();
 
     const searchInput = page.getByLabel('Nomor BSI Santri');
     await searchInput.fill('00220111120');
@@ -16,10 +16,10 @@ test.describe('adm 2027 E2E Flows (Walsan & Admin)', () => {
     await expect(page.getByText('JUNI')).toBeVisible();
   });
 
-  test('Admin authenticates, updates monthly SPP, and customizes UI layout', async ({ page }) => {
+  test('Admin clicks logo to open Masuk Portal Admin and updates monthly SPP', async ({ page }) => {
     await page.goto('http://localhost:3000');
 
-    await page.getByRole('button', { name: 'Admin' }).click();
+    await page.getByRole('button', { name: 'Masuk Portal Admin' }).first().click();
     const passInput = page.locator('#admin-passcode');
     await passInput.fill('2011');
 

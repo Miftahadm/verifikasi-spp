@@ -17,17 +17,16 @@ export function BrandMark({ logoUrl, appName, size = 'sm' }: BrandMarkProps) {
         className={`${dims} flex shrink-0 items-center justify-center bg-teal-700 text-white shadow-xs`}
         aria-label={appName}
       >
-        <svg viewBox="0 0 64 64" className="h-3/5 w-3/5" fill="none" aria-hidden="true">
+        <svg viewBox="0 0 64 64" className="h-4/5 w-4/5" fill="none" aria-hidden="true">
           <path
-            d="M32 10L52 21V33C52 44.5 43.3 53.7 32 56C20.7 53.7 12 44.5 12 33V21L32 10Z"
-            stroke="currentColor"
-            strokeWidth="4"
-            strokeLinejoin="round"
+            d="M32 10L49 16.5V31C49 41.5 41.8 49.6 32 53C22.2 49.6 15 41.5 15 31V16.5L32 10Z"
+            fill="#FFFFFF"
           />
+          <rect x="26" y="18.5" width="12" height="2.4" rx="1.2" fill="#14B8A6" />
           <path
-            d="M23 33L29.5 39.5L42 26.5"
-            stroke="#5EEAD4"
-            strokeWidth="4.5"
+            d="M24 32.5L29.5 38L40.5 26.5"
+            stroke="#0F766E"
+            strokeWidth="4.2"
             strokeLinecap="round"
             strokeLinejoin="round"
           />

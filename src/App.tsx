@@ -1,4 +1,4 @@
-import { Lock, Search, ShieldCheck } from 'lucide-react';
+import { Search, ShieldCheck } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { AdminAuthModal } from './components/AdminAuthModal.tsx';
 import { AdminDashboard } from './components/AdminDashboard.tsx';
@@ -10,7 +10,7 @@ import { SentryErrorBoundary } from './lib/monitoring.ts';
 import type { AppConfig } from './types/adm.ts';
 
 const INITIAL_CONFIG: AppConfig = {
-  appName: 'adm 2027',
+  appName: 'Validator SPP',
   subtitle: 'ADM Hub Webify',
   description:
     'Portal pencarian instan status pembayaran SPP santri berbasis nomor BSI untuk Wali Santri dan manajemen administrasi terpadu.',
@@ -86,7 +86,7 @@ export default function App() {
           <div className="max-w-md rounded-2xl border border-slate-200 bg-white p-6">
             <h1 className="text-lg font-semibold text-slate-900">Terjadi Gangguan Tampilan</h1>
             <p className="mt-2 text-xs text-slate-600">
-              Muat ulang halaman untuk memulihkan aplikasi adm 2027.
+              Muat ulang halaman untuk memulihkan aplikasi Validator SPP.
             </p>
             <button
               type="button"
@@ -105,22 +105,30 @@ export default function App() {
         {/* 3-Zone Top Navigation Bar */}
         <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur-xs">
           <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
-            {/* Zone 1: Brand Wordmark */}
-            <button
-              type="button"
-              onClick={() => setActiveView('walsan')}
-              className="flex items-center gap-2.5 text-left"
-            >
-              <BrandMark logoUrl={config.logoUrl} appName={config.appName} size="sm" />
-              <div className="leading-tight">
+            {/* Zone 1: Brand Wordmark (logo opens Admin portal, text returns to Walsan) */}
+            <div className="flex items-center gap-2.5">
+              <button
+                type="button"
+                onClick={handleOpenAdmin}
+                aria-label="Masuk Portal Admin"
+                title="Masuk Portal Admin"
+                className="cursor-pointer rounded-lg transition hover:opacity-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-700/40"
+              >
+                <BrandMark logoUrl={config.logoUrl} appName={config.appName} size="sm" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveView('walsan')}
+                className="text-left leading-tight"
+              >
                 <span className="block text-sm font-semibold tracking-tight text-slate-900">
                   {config.appName}
                 </span>
                 <span className="hidden text-[11px] text-slate-500 sm:block">
                   {config.subtitle}
                 </span>
-              </div>
-            </button>
+              </button>
+            </div>
 
             {/* Zone 2: Navigation Links */}
             <nav aria-label="Peran Pengguna" className="flex items-center gap-1 sm:gap-2">
@@ -156,22 +164,13 @@ export default function App() {
             {/* Zone 3: Primary Action + PWA Install */}
             <div className="flex items-center gap-2">
               <PWAInstallButton />
-              {adminToken ? (
+              {adminToken && (
                 <button
                   type="button"
                   onClick={handleLogout}
                   className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:border-rose-300 hover:text-rose-700"
                 >
                   Keluar
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={handleOpenAdmin}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-slate-800"
-                >
-                  <Lock className="h-3.5 w-3.5" />
-                  <span>Admin</span>
                 </button>
               )}
             </div>
@@ -187,7 +186,7 @@ export default function App() {
               onLogout={handleLogout}
             />
           ) : (
-            <WalsanSearchView config={config} />
+            <WalsanSearchView config={config} onLogoClick={handleOpenAdmin} />
           )}
         </div>
 

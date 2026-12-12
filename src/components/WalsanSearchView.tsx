@@ -22,6 +22,7 @@ import { BrandMark } from './BrandMark.tsx';
 
 interface WalsanSearchViewProps {
   config: AppConfig;
+  onLogoClick?: () => void;
 }
 
 const SEMESTER_GANJIL_MONTHS = ['JULI 2026', 'AGUST', 'SEPT', 'OKT', 'NOV', 'DES'] as const;
@@ -31,7 +32,7 @@ function isSettledValue(value: string): boolean {
   return cleaned.length > 0 && cleaned !== '-';
 }
 
-export function WalsanSearchView({ config }: WalsanSearchViewProps) {
+export function WalsanSearchView({ config, onLogoClick }: WalsanSearchViewProps) {
   const [bsiQuery, setBsiQuery] = useState('');
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -85,7 +86,15 @@ export function WalsanSearchView({ config }: WalsanSearchViewProps) {
           hasResult ? 'pt-8 pb-6' : 'pt-14 pb-8 sm:pt-24 sm:pb-10'
         }`}
       >
-        <BrandMark logoUrl={config.logoUrl} appName={config.appName} size={hasResult ? 'sm' : 'lg'} />
+        <button
+          type="button"
+          onClick={onLogoClick}
+          aria-label="Masuk Portal Admin"
+          title="Masuk Portal Admin"
+          className="cursor-pointer rounded-2xl transition hover:scale-[1.03] focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-700/40"
+        >
+          <BrandMark logoUrl={config.logoUrl} appName={config.appName} size={hasResult ? 'sm' : 'lg'} />
+        </button>
 
         <h1
           className={`mt-4 font-semibold tracking-tight text-slate-900 ${

@@ -31,7 +31,7 @@ describe('adm 2027 API Integration Tests (Walsan & Admin)', () => {
 
     const cfgRes = await request(app).get('/api/config');
     expect(cfgRes.status).toBe(200);
-    expect(cfgRes.body.appName).toBe('adm 2027');
+    expect(cfgRes.body.appName).toBe('Validator SPP');
     expect(cfgRes.body.contactWhatsapp).toBe('6281532920683');
     expect(cfgRes.body.quickActions[1].label).toBe('Konfirmasi Staf Adm');
   });
