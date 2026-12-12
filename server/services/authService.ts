@@ -1,12 +1,17 @@
 import crypto from 'crypto';
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
 import type { NextFunction, Request, Response } from 'express';
 
 function getDataDir(): string {
-  return process.env.ADM_DATA_DIR?.trim()
-    ? path.resolve(process.env.ADM_DATA_DIR.trim())
-    : path.resolve(process.cwd(), 'data');
+  if (process.env.ADM_DATA_DIR?.trim()) {
+    return path.resolve(process.env.ADM_DATA_DIR.trim());
+  }
+  if (process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME) {
+    return path.join(os.tmpdir(), 'validator-spp-data');
+  }
+  return path.resolve(process.cwd(), 'data');
 }
 
 function getAuthFile(): string {

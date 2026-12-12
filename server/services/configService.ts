@@ -1,11 +1,17 @@
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
 import type { AppConfig, ButtonLayoutMode, QuickActionItem } from '../../src/types/adm.ts';
 
 function getConfigFile(): string {
-  const dir = process.env.ADM_DATA_DIR?.trim()
-    ? path.resolve(process.env.ADM_DATA_DIR.trim())
-    : path.resolve(process.cwd(), 'data');
+  let dir: string;
+  if (process.env.ADM_DATA_DIR?.trim()) {
+    dir = path.resolve(process.env.ADM_DATA_DIR.trim());
+  } else if (process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME) {
+    dir = path.join(os.tmpdir(), 'validator-spp-data');
+  } else {
+    dir = path.resolve(process.cwd(), 'data');
+  }
   return path.join(dir, 'app-config.json');
 }
 
