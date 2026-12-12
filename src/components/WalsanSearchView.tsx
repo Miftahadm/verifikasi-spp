@@ -1,6 +1,5 @@
 import {
   AlertCircle,
-  BookOpen,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
@@ -21,7 +20,6 @@ import { formatJumlahNunggakDisplay } from '../lib/sppDisplay.ts';
 import {
   SPP_TARGET_MONTHS,
   type AppConfig,
-  type QuickActionItem,
   type WalsanSantriResult,
 } from '../types/adm.ts';
 import { BrandMark } from './BrandMark.tsx';
@@ -49,7 +47,6 @@ export function WalsanSearchView({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [result, setResult] = useState<WalsanSantriResult | null>(null);
   const [showGanjil, setShowGanjil] = useState(false);
-  const [showGuide, setShowGuide] = useState(false);
 
   const baseStudentRef = useRef<WalsanSantriResult | null>(null);
   const lastSyncVersionRef = useRef<number>(cloudSyncVersion);
@@ -142,15 +139,11 @@ export function WalsanSearchView({
     }
   }
 
-  function handleQuickActionClick(item: QuickActionItem) {
-    if (item.url === '#panduan') {
-      setShowGuide((prev) => !prev);
-      return;
-    }
-  }
-
   const hasResult = result !== null;
   const nunggakDisplay = result ? formatJumlahNunggakDisplay(result.jumlahNunggak) : null;
+  const quickActions = config.quickActions.filter(
+    (item) => item.id !== 'qa-panduan' && item.url !== '#panduan'
+  );
 
   return (
     <main className="mx-auto w-full max-w-4xl px-4 pb-16 sm:px-6">
@@ -227,96 +220,60 @@ export function WalsanSearchView({
         </form>
 
         {/* Customizable Quick Actions according to config.buttonLayout */}
-        {config.quickActions.length > 0 && (
+        {quickActions.length > 0 && (
           <div className="mt-5 w-full max-w-2xl">
             {config.buttonLayout === 'centered-row' && (
               <div className="flex flex-wrap items-center justify-center gap-2.5">
-                {config.quickActions.map((item) =>
-                  item.url.startsWith('#') ? (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => handleQuickActionClick(item)}
-                      className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-medium text-slate-700 transition hover:border-teal-600 hover:text-teal-700"
-                    >
-                      <BookOpen className="h-3.5 w-3.5 text-teal-700" />
-                      <span>{item.label}</span>
-                    </button>
-                  ) : (
-                    <a
-                      key={item.id}
-                      href={item.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-medium text-slate-700 transition hover:border-teal-600 hover:text-teal-700"
-                    >
-                      <span>{item.label}</span>
-                      <ExternalLink className="h-3.5 w-3.5 text-slate-400" />
-                    </a>
-                  )
-                )}
+                {quickActions.map((item) => (
+                  <a
+                    key={item.id}
+                    href={item.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-medium text-slate-700 transition hover:border-teal-600 hover:text-teal-700"
+                  >
+                    <span>{item.label}</span>
+                    <ExternalLink className="h-3.5 w-3.5 text-slate-400" />
+                  </a>
+                ))}
               </div>
             )}
 
             {config.buttonLayout === 'grid-cards' && (
               <div className="grid grid-cols-1 gap-3 text-left sm:grid-cols-2">
-                {config.quickActions.map((item) =>
-                  item.url.startsWith('#') ? (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => handleQuickActionClick(item)}
-                      className="flex flex-col rounded-xl border border-slate-200 bg-white p-4 text-left transition hover:border-teal-600"
-                    >
-                      <span className="text-sm font-semibold text-slate-900">{item.label}</span>
-                      {item.description && (
-                        <span className="mt-1 text-xs text-slate-500">{item.description}</span>
-                      )}
-                    </button>
-                  ) : (
-                    <a
-                      key={item.id}
-                      href={item.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="flex flex-col rounded-xl border border-slate-200 bg-white p-4 text-left transition hover:border-teal-600"
-                    >
-                      <span className="inline-flex items-center justify-between text-sm font-semibold text-slate-900">
-                        {item.label}
-                        <ExternalLink className="h-3.5 w-3.5 text-slate-400" />
-                      </span>
-                      {item.description && (
-                        <span className="mt-1 text-xs text-slate-500">{item.description}</span>
-                      )}
-                    </a>
-                  )
-                )}
+                {quickActions.map((item) => (
+                  <a
+                    key={item.id}
+                    href={item.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex flex-col rounded-xl border border-slate-200 bg-white p-4 text-left transition hover:border-teal-600"
+                  >
+                    <span className="inline-flex items-center justify-between text-sm font-semibold text-slate-900">
+                      {item.label}
+                      <ExternalLink className="h-3.5 w-3.5 text-slate-400" />
+                    </span>
+                    {item.description && (
+                      <span className="mt-1 text-xs text-slate-500">{item.description}</span>
+                    )}
+                  </a>
+                ))}
               </div>
             )}
 
             {config.buttonLayout === 'minimal' && (
               <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs text-slate-500">
-                {config.quickActions.map((item, idx) => (
+                {quickActions.map((item, idx) => (
                   <span key={item.id} className="inline-flex items-center gap-4">
                     {idx > 0 && <span aria-hidden="true">·</span>}
-                    {item.url.startsWith('#') ? (
-                      <button
-                        type="button"
-                        onClick={() => handleQuickActionClick(item)}
-                        className="font-medium text-teal-700 hover:underline"
-                      >
-                        {item.label}
-                      </button>
-                    ) : (
-                      <a
-                        href={item.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="font-medium text-teal-700 hover:underline"
-                      >
-                        {item.label}
-                      </a>
-                    )}
+                    <a
+                      href={item.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="font-medium text-teal-700 hover:underline"
+                    >
+                      {item.label}
+                    </a>
                   </span>
                 ))}
               </div>
@@ -324,33 +281,6 @@ export function WalsanSearchView({
           </div>
         )}
       </section>
-
-      {/* Collapsible payment guide */}
-      {showGuide && (
-        <section className="animate-fade-up mx-auto mb-6 max-w-2xl rounded-xl border border-slate-200 bg-white p-5">
-          <div className="flex items-start justify-between gap-4">
-            <div>
-              <h2 className="text-sm font-semibold text-slate-900">
-                Panduan Pembayaran SPP via BSI
-              </h2>
-              <ol className="mt-2 list-decimal space-y-1.5 pl-4 text-xs leading-relaxed text-slate-600">
-                <li>Cari data santri menggunakan Nomor BSI (misal 11 digit) pada kolom pencarian di atas.</li>
-                <li>Catat nomor Rekening BSIVA atau rekening pembayaran yang tertera pada kartu hasil.</li>
-                <li>Lakukan pembayaran melalui aplikasi BSI Mobile, ATM BSI, atau transfer antarbank sesuai nominal tagihan.</li>
-                <li>Status pembayaran Januari–Juni akan diperbarui oleh bagian Administrasi setelah verifikasi mutasi.</li>
-              </ol>
-            </div>
-            <button
-              type="button"
-              onClick={() => setShowGuide(false)}
-              aria-label="Tutup panduan"
-              className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          </div>
-        </section>
-      )}
 
       {/* Search error state */}
       {errorMsg && (

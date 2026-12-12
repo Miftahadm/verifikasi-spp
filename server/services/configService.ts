@@ -26,12 +26,6 @@ export const DEFAULT_APP_CONFIG: AppConfig = {
   contactWhatsapp: '6281532920683',
   quickActions: [
     {
-      id: 'qa-panduan',
-      label: 'Panduan Transfer BSI',
-      description: 'Tata cara pembayaran SPP melalui BSI Mobile dan Virtual Account',
-      url: '#panduan',
-    },
-    {
       id: 'qa-kontak',
       label: 'Konfirmasi Staf Adm',
       description: 'Konfirmasi bukti pembayaran dan kendala administrasi santri',
@@ -117,7 +111,15 @@ export function getAppConfig(): AppConfig {
           : DEFAULT_APP_CONFIG.contactWhatsapp,
       quickActions: Array.isArray(parsed.quickActions)
         ? parsed.quickActions
-            .filter((item): item is QuickActionItem => Boolean(item && typeof item.label === 'string'))
+            .filter(
+              (item): item is QuickActionItem =>
+                Boolean(
+                  item &&
+                    typeof item.label === 'string' &&
+                    item.id !== 'qa-panduan' &&
+                    item.url !== '#panduan'
+                )
+            )
             .slice(0, 6)
             .map((item, idx) => ({
               id: typeof item.id === 'string' && item.id.trim() ? item.id.trim() : `qa-${idx + 1}`,

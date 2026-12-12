@@ -30,12 +30,6 @@ const INITIAL_CONFIG: AppConfig = {
   contactWhatsapp: '6281532920683',
   quickActions: [
     {
-      id: 'qa-panduan',
-      label: 'Panduan Transfer BSI',
-      description: 'Tata cara pembayaran SPP melalui BSI Mobile dan Virtual Account',
-      url: '#panduan',
-    },
-    {
       id: 'qa-kontak',
       label: 'Konfirmasi Staf Adm',
       description: 'Konfirmasi bukti pembayaran dan kendala administrasi santri',

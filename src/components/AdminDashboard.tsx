@@ -1202,7 +1202,7 @@ export function AdminDashboard({
                       type="text"
                       value={qa.url}
                       onChange={(e) => handleUpdateQuickAction(qa.id, 'url', e.target.value)}
-                      placeholder="https://... atau #panduan"
+                      placeholder="https://..."
                       className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs text-slate-900 sm:col-span-4"
                     />
                     <div className="flex justify-end sm:col-span-1">

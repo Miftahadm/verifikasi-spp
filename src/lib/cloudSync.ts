@@ -172,7 +172,13 @@ function parseAppConfigDoc(raw: Record<string, unknown>): AppConfig {
     quickActions: Array.isArray(raw.quickActions)
       ? raw.quickActions.filter(
           (item): item is QuickActionItem =>
-            Boolean(item && typeof item === 'object' && typeof (item as QuickActionItem).label === 'string')
+            Boolean(
+              item &&
+                typeof item === 'object' &&
+                typeof (item as QuickActionItem).label === 'string' &&
+                (item as QuickActionItem).id !== 'qa-panduan' &&
+                (item as QuickActionItem).url !== '#panduan'
+            )
         )
       : [],
     updatedAt: timestampToIso(raw.updatedAt),
