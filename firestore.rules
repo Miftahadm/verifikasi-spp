@@ -1,0 +1,331 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core Primitives
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerifiedUser() && request.auth.token.email == 'kaizura01@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (
+        isVerifiedUser() &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidBsi(bsi) {
+      return bsi is string && bsi.size() >= 4 && bsi.size() <= 32 && bsi.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidQuickActionsList(actions) {
+      return actions is list &&
+        actions.size() <= 6 &&
+        (
+          actions.size() == 0 ||
+          (
+            actions[0] is map &&
+            actions[0].keys().hasAll(['id', 'label', 'description', 'url']) &&
+            actions[0].keys().hasOnly(['id', 'label', 'description', 'url']) &&
+            actions[0].id is string && actions[0].id.size() >= 1 && actions[0].id.size() <= 40 &&
+            actions[0].label is string && actions[0].label.size() >= 1 && actions[0].label.size() <= 60 &&
+            actions[0].description is string && actions[0].description.size() <= 140 &&
+            actions[0].url is string && actions[0].url.size() >= 1 && actions[0].url.size() <= 300
+          )
+        );
+    }
+
+    function isValidAppConfigDoc(data) {
+      return data.keys().hasAll([
+        'appName',
+        'subtitle',
+        'description',
+        'logoUrl',
+        'buttonLayout',
+        'searchPlaceholder',
+        'contactWhatsapp',
+        'quickActions',
+        'updatedBy',
+        'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'appName',
+        'subtitle',
+        'description',
+        'logoUrl',
+        'buttonLayout',
+        'searchPlaceholder',
+        'contactWhatsapp',
+        'quickActions',
+        'updatedBy',
+        'updatedAt'
+      ]) &&
+      data.appName is string && data.appName.size() >= 1 && data.appName.size() <= 60 &&
+      data.subtitle is string && data.subtitle.size() >= 1 && data.subtitle.size() <= 80 &&
+      data.description is string && data.description.size() >= 1 && data.description.size() <= 320 &&
+      data.logoUrl is string && data.logoUrl.size() >= 1 && data.logoUrl.size() <= 900000 &&
+      data.buttonLayout in ['centered-row', 'grid-cards', 'minimal'] &&
+      data.searchPlaceholder is string && data.searchPlaceholder.size() >= 1 && data.searchPlaceholder.size() <= 100 &&
+      data.contactWhatsapp is string && data.contactWhatsapp.size() >= 8 && data.contactWhatsapp.size() <= 20 &&
+      data.contactWhatsapp.matches('^[0-9]+$') &&
+      isValidQuickActionsList(data.quickActions) &&
+      isValidId(data.updatedBy) &&
+      data.updatedBy == request.auth.uid &&
+      data.updatedAt is timestamp &&
+      data.updatedAt == request.time;
+    }
+
+    function isValidHerBoardingPassDoc(data) {
+      return data.keys().hasAll([
+        'institutionTitle',
+        'passTitle',
+        'backToSchoolLabel',
+        'notedText',
+        'termsText',
+        'theme',
+        'showKeteranganHer',
+        'keteranganHerText',
+        'showStatusHer',
+        'statusHerText',
+        'showNoted',
+        'updatedBy',
+        'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'institutionTitle',
+        'passTitle',
+        'backToSchoolLabel',
+        'notedText',
+        'termsText',
+        'theme',
+        'showKeteranganHer',
+        'keteranganHerText',
+        'showStatusHer',
+        'statusHerText',
+        'showNoted',
+        'updatedBy',
+        'updatedAt'
+      ]) &&
+      data.institutionTitle is string && data.institutionTitle.size() >= 1 && data.institutionTitle.size() <= 100 &&
+      data.passTitle is string && data.passTitle.size() >= 1 && data.passTitle.size() <= 40 &&
+      data.backToSchoolLabel is string && data.backToSchoolLabel.size() >= 1 && data.backToSchoolLabel.size() <= 40 &&
+      data.notedText is string && data.notedText.size() <= 240 &&
+      data.termsText is string && data.termsText.size() >= 1 && data.termsText.size() <= 160 &&
+      data.theme in ['garuda-green', 'garuda-navy'] &&
+      data.showKeteranganHer is bool &&
+      data.keteranganHerText is string && data.keteranganHerText.size() <= 80 &&
+      data.showStatusHer is bool &&
+      data.statusHerText is string && data.statusHerText.size() <= 80 &&
+      data.showNoted is bool &&
+      isValidId(data.updatedBy) &&
+      data.updatedBy == request.auth.uid &&
+      data.updatedAt is timestamp &&
+      data.updatedAt == request.time;
+    }
+
+    function isValidPaymentsMap(payments) {
+      return payments is map &&
+        payments.keys().hasAll(['JAN', 'FEB', 'MAR', 'APR', 'MEI', 'JUNI']) &&
+        payments.keys().hasOnly(['JAN', 'FEB', 'MAR', 'APR', 'MEI', 'JUNI']) &&
+        payments.JAN is string && payments.JAN.size() <= 60 &&
+        payments.FEB is string && payments.FEB.size() <= 60 &&
+        payments.MAR is string && payments.MAR.size() <= 60 &&
+        payments.APR is string && payments.APR.size() <= 60 &&
+        payments.MEI is string && payments.MEI.size() <= 60 &&
+        payments.JUNI is string && payments.JUNI.size() <= 60;
+    }
+
+    function isValidStudentOverrideDoc(data, docId) {
+      return data.keys().hasAll([
+        'bsi',
+        'payments',
+        'herKelas',
+        'sudahHer',
+        'herNaikKelas',
+        'updatedBy',
+        'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'bsi',
+        'payments',
+        'herKelas',
+        'sudahHer',
+        'herNaikKelas',
+        'updatedBy',
+        'updatedAt'
+      ]) &&
+      isValidBsi(data.bsi) &&
+      data.bsi == docId &&
+      isValidPaymentsMap(data.payments) &&
+      data.herKelas is string && data.herKelas.size() <= 80 &&
+      data.sudahHer is string && data.sudahHer.size() <= 80 &&
+      data.herNaikKelas is string && data.herNaikKelas.size() <= 80 &&
+      isValidId(data.updatedBy) &&
+      data.updatedBy == request.auth.uid &&
+      data.updatedAt is timestamp &&
+      data.updatedAt == request.time;
+    }
+
+    function isValidSyncMetaDoc(data) {
+      return data.keys().hasAll(['lastEvent', 'totalStudents', 'updatedBy', 'updatedAt']) &&
+        data.keys().hasOnly(['lastEvent', 'totalStudents', 'updatedBy', 'updatedAt']) &&
+        data.lastEvent is string && data.lastEvent.size() >= 1 && data.lastEvent.size() <= 60 &&
+        data.totalStudents is int && data.totalStudents >= 0 && data.totalStudents <= 100000 &&
+        isValidId(data.updatedBy) &&
+        data.updatedBy == request.auth.uid &&
+        data.updatedAt is timestamp &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidAdminMemberDoc(data, docId) {
+      return data.keys().hasAll(['uid', 'email', 'role', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'role', 'createdAt', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        data.uid == docId &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        data.role == 'admin' &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        data.updatedAt == request.time;
+    }
+
+    // Shared UI Config & Boarding Pass Settings (No PII; single-doc get allowed for live cross-device sync)
+    match /settings/{settingId} {
+      allow get: if isValidId(settingId) && settingId in ['app_config', 'her_boarding_pass'];
+      allow list: if isAdmin();
+
+      allow create: if isAdmin() && isValidId(settingId) && (
+        (settingId == 'app_config' && isValidAppConfigDoc(incoming())) ||
+        (settingId == 'her_boarding_pass' && isValidHerBoardingPassDoc(incoming()))
+      );
+
+      allow update: if isAdmin() && isValidId(settingId) && (
+        (
+          settingId == 'app_config' &&
+          isValidAppConfigDoc(incoming()) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'appName',
+            'subtitle',
+            'description',
+            'logoUrl',
+            'buttonLayout',
+            'searchPlaceholder',
+            'contactWhatsapp',
+            'quickActions',
+            'updatedBy',
+            'updatedAt'
+          ])
+        ) ||
+        (
+          settingId == 'her_boarding_pass' &&
+          isValidHerBoardingPassDoc(incoming()) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'institutionTitle',
+            'passTitle',
+            'backToSchoolLabel',
+            'notedText',
+            'termsText',
+            'theme',
+            'showKeteranganHer',
+            'keteranganHerText',
+            'showStatusHer',
+            'statusHerText',
+            'showNoted',
+            'updatedBy',
+            'updatedAt'
+          ])
+        )
+      );
+
+      allow delete: if false;
+    }
+
+    // Non-PII student SPP/HER overrides keyed by BSI
+    match /studentOverrides/{bsi} {
+      allow get: if isValidBsi(bsi);
+      allow list: if isAdmin();
+
+      allow create: if isAdmin() && isValidBsi(bsi) && isValidStudentOverrideDoc(incoming(), bsi);
+
+      allow update: if isAdmin() &&
+        isValidBsi(bsi) &&
+        isValidStudentOverrideDoc(incoming(), bsi) &&
+        incoming().bsi == existing().bsi &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'payments',
+          'herKelas',
+          'sudahHer',
+          'herNaikKelas',
+          'updatedBy',
+          'updatedAt'
+        ]);
+
+      allow delete: if isAdmin() && isValidBsi(bsi);
+    }
+
+    // Global Sync Heartbeat (no PII)
+    match /syncMeta/{metaId} {
+      allow get: if isValidId(metaId) && metaId == 'latest';
+      allow list: if isAdmin();
+
+      allow create: if isAdmin() && isValidId(metaId) && metaId == 'latest' && isValidSyncMetaDoc(incoming());
+
+      allow update: if isAdmin() &&
+        isValidId(metaId) &&
+        metaId == 'latest' &&
+        isValidSyncMetaDoc(incoming()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'lastEvent',
+          'totalStudents',
+          'updatedBy',
+          'updatedAt'
+        ]);
+
+      allow delete: if false;
+    }
+
+    // Admin registry
+    match /admins/{adminUid} {
+      allow get: if isAdmin() && isValidId(adminUid);
+      allow list: if isAdmin();
+
+      allow create: if isAdmin() &&
+        isValidId(adminUid) &&
+        isValidAdminMemberDoc(incoming(), adminUid) &&
+        incoming().createdAt == request.time;
+
+      allow update: if isAdmin() &&
+        isValidId(adminUid) &&
+        isValidAdminMemberDoc(incoming(), adminUid) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['email', 'role', 'updatedAt']);
+
+      allow delete: if isAdmin() && isValidId(adminUid) && adminUid != request.auth.uid;
+    }
+  }
+}

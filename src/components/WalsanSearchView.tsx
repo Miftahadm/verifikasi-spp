@@ -11,7 +11,13 @@ import {
   ShieldCheck,
   X,
 } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import {
+  getStudentOverrideOnce,
+  mergeWalsanWithCloudOverride,
+  subscribeStudentOverride,
+} from '../lib/cloudSync.ts';
+import { formatJumlahNunggakDisplay } from '../lib/sppDisplay.ts';
 import {
   SPP_TARGET_MONTHS,
   type AppConfig,
@@ -19,10 +25,10 @@ import {
   type WalsanSantriResult,
 } from '../types/adm.ts';
 import { BrandMark } from './BrandMark.tsx';
-import { formatJumlahNunggakDisplay } from '../lib/sppDisplay.ts';
 
 interface WalsanSearchViewProps {
   config: AppConfig;
+  cloudSyncVersion?: number;
   onLogoClick?: () => void;
 }
 
@@ -33,7 +39,11 @@ function isSettledValue(value: string): boolean {
   return cleaned.length > 0 && cleaned !== '-';
 }
 
-export function WalsanSearchView({ config, onLogoClick }: WalsanSearchViewProps) {
+export function WalsanSearchView({
+  config,
+  cloudSyncVersion = 0,
+  onLogoClick,
+}: WalsanSearchViewProps) {
   const [bsiQuery, setBsiQuery] = useState('');
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -41,11 +51,62 @@ export function WalsanSearchView({ config, onLogoClick }: WalsanSearchViewProps)
   const [showGanjil, setShowGanjil] = useState(false);
   const [showGuide, setShowGuide] = useState(false);
 
+  const baseStudentRef = useRef<WalsanSantriResult | null>(null);
+  const lastSyncVersionRef = useRef<number>(cloudSyncVersion);
+  const activeBsi = result?.bsi ?? null;
+
+  useEffect(() => {
+    if (!activeBsi) return;
+
+    const unsubscribe = subscribeStudentOverride(activeBsi, (override) => {
+      if (baseStudentRef.current && baseStudentRef.current.bsi === activeBsi) {
+        setResult(mergeWalsanWithCloudOverride(baseStudentRef.current, override));
+      }
+    });
+
+    return () => {
+      unsubscribe();
+    };
+  }, [activeBsi]);
+
+  useEffect(() => {
+    if (cloudSyncVersion === lastSyncVersionRef.current) return;
+    lastSyncVersionRef.current = cloudSyncVersion;
+    if (!activeBsi) return;
+
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch(`/api/walsan/search?bsi=${encodeURIComponent(activeBsi)}`);
+        if (!res.ok || cancelled) return;
+        const data = (await res.json()) as { student?: WalsanSantriResult };
+        if (!data.student || cancelled) return;
+
+        let override = null;
+        try {
+          override = await getStudentOverrideOnce(data.student.bsi);
+        } catch {
+          // Keep API data if cloud check is offline
+        }
+        if (cancelled) return;
+        baseStudentRef.current = data.student;
+        setResult(mergeWalsanWithCloudOverride(data.student, override));
+      } catch {
+        // Silent background refresh; preserve visible result on transient failure
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [cloudSyncVersion, activeBsi]);
+
   async function handleSearch(e: FormEvent) {
     e.preventDefault();
     const cleaned = bsiQuery.trim();
     if (!cleaned) {
       setErrorMsg('Silakan masukkan Nomor BSI santri terlebih dahulu.');
+      baseStudentRef.current = null;
       setResult(null);
       return;
     }
@@ -56,13 +117,24 @@ export function WalsanSearchView({ config, onLogoClick }: WalsanSearchViewProps)
       const res = await fetch(`/api/walsan/search?bsi=${encodeURIComponent(cleaned)}`);
       const data = (await res.json()) as { student?: WalsanSantriResult; error?: string };
       if (!res.ok || !data.student) {
+        baseStudentRef.current = null;
         setResult(null);
         setErrorMsg(data.error || 'Data santri tidak ditemukan.');
         return;
       }
-      setResult(data.student);
+
+      let override = null;
+      try {
+        override = await getStudentOverrideOnce(data.student.bsi);
+      } catch {
+        // Fallback smoothly to API/cached student result when offline
+      }
+
+      baseStudentRef.current = data.student;
+      setResult(mergeWalsanWithCloudOverride(data.student, override));
       setShowGanjil(false);
     } catch {
+      baseStudentRef.current = null;
       setResult(null);
       setErrorMsg('Gagal menghubungi server. Periksa koneksi internet atau coba lagi.');
     } finally {
@@ -134,6 +206,7 @@ export function WalsanSearchView({ config, onLogoClick }: WalsanSearchViewProps)
                 type="button"
                 onClick={() => {
                   setBsiQuery('');
+                  baseStudentRef.current = null;
                   setResult(null);
                   setErrorMsg(null);
                 }}

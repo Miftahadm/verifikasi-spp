@@ -3,6 +3,8 @@ import {
   Bell,
   Check,
   CheckCircle2,
+  Cloud,
+  CloudOff,
   Database,
   Edit3,
   KeyRound,
@@ -17,29 +19,46 @@ import {
   Upload,
   X,
 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type FormEvent,
+} from 'react';
+import { useFirebase } from '../context/FirebaseContext.tsx';
+import {
+  fetchAllCloudStudentOverrides,
+  mergeStudentWithCloudOverride,
+  saveCloudAppConfig,
+  saveCloudStudentOverride,
+  saveCloudSyncHeartbeat,
+} from '../lib/cloudSync.ts';
+import { exportCombinedHerBoardingPassPdf } from '../lib/herBoardingPass.ts';
 import {
   SPP_TARGET_MONTHS,
   type AdminStatsSummary,
   type AdminStudentsResponse,
   type AppConfig,
   type ButtonLayoutMode,
+  type HerBoardingPassSettings,
   type MonitoringStatusResponse,
   type MonthlyPayments,
   type QuickActionItem,
   type SantriRecord,
 } from '../types/adm.ts';
-import {
-  exportCombinedHerBoardingPassPdf,
-  loadStoredBoardingPassSettings,
-} from '../lib/herBoardingPass.ts';
 import { BrandMark } from './BrandMark.tsx';
 import { HerSemesterTab } from './HerSemesterTab.tsx';
 
 interface AdminDashboardProps {
   token: string;
   config: AppConfig;
+  herPassSettings: HerBoardingPassSettings;
+  cloudSyncVersion: number;
   onConfigUpdated: (nextConfig: AppConfig) => void;
+  onHerPassSettingsChange: (nextSettings: HerBoardingPassSettings) => void;
   onLogout: () => void;
 }
 
@@ -63,11 +82,18 @@ function isSettled(val: string): boolean {
 export function AdminDashboard({
   token,
   config,
+  herPassSettings,
+  cloudSyncVersion,
   onConfigUpdated,
+  onHerPassSettingsChange,
   onLogout,
 }: AdminDashboardProps) {
+  const { user, isCloudAdmin, checkingAdmin, connectCloudAdmin, disconnectCloudAdmin } =
+    useFirebase();
+  const [cloudBusy, setCloudBusy] = useState(false);
   const [activeTab, setActiveTab] = useState<AdminTab>('students');
   const [herRefreshSignal, setHerRefreshSignal] = useState(0);
+  const lastSyncVersionRef = useRef<number>(cloudSyncVersion);
 
   // Students & stats state
   const [students, setStudents] = useState<SantriRecord[]>([]);
@@ -143,7 +169,21 @@ export function AdminDashboard({
         return;
       }
 
-      setStudents(data.students);
+      let nextStudents = data.students;
+      if (isCloudAdmin) {
+        try {
+          const overrides = await fetchAllCloudStudentOverrides();
+          if (overrides.size > 0) {
+            nextStudents = nextStudents.map((item) =>
+              mergeStudentWithCloudOverride(item, overrides.get(item.bsi))
+            );
+          }
+        } catch {
+          // Keep server student list if Firestore list fails transiently
+        }
+      }
+
+      setStudents(nextStudents);
       setClasses(data.classes);
       setStats(data.stats);
       setPage(1);
@@ -152,7 +192,7 @@ export function AdminDashboard({
     } finally {
       setLoadingStudents(false);
     }
-  }, [token, searchQuery, selectedClass, selectedStatus, onLogout]);
+  }, [token, searchQuery, selectedClass, selectedStatus, isCloudAdmin, onLogout]);
 
   const fetchMonitoring = useCallback(async () => {
     try {
@@ -177,10 +217,43 @@ export function AdminDashboard({
   }, [fetchStudents]);
 
   useEffect(() => {
+    if (cloudSyncVersion !== lastSyncVersionRef.current) {
+      lastSyncVersionRef.current = cloudSyncVersion;
+      void fetchStudents();
+      setHerRefreshSignal((n) => n + 1);
+    }
+  }, [cloudSyncVersion, fetchStudents]);
+
+  useEffect(() => {
     if (activeTab === 'monitoring') {
       void fetchMonitoring();
     }
   }, [activeTab, fetchMonitoring]);
+
+  async function handleConnectCloud() {
+    setCloudBusy(true);
+    setNotice(null);
+    const res = await connectCloudAdmin();
+    setCloudBusy(false);
+    if (res.ok) {
+      setNotice({
+        type: 'success',
+        text: 'Cloud Sync Online aktif. Semua perubahan Admin kini otomatis diperbarui ke seluruh perangkat.',
+      });
+    } else if (res.error) {
+      setNotice({ type: 'error', text: res.error });
+    }
+  }
+
+  async function handleDisconnectCloud() {
+    setCloudBusy(true);
+    await disconnectCloudAdmin();
+    setCloudBusy(false);
+    setNotice({
+      type: 'success',
+      text: 'Koneksi Google Cloud Sync diputuskan untuk sesi ini.',
+    });
+  }
 
   async function handleSyncCache() {
     setSyncing(true);
@@ -203,6 +276,13 @@ export function AdminDashboard({
       if (!res.ok) {
         setNotice({ type: 'error', text: data.error || 'Gagal sinkronisasi data.' });
         return;
+      }
+      if (isCloudAdmin) {
+        try {
+          await saveCloudSyncHeartbeat('manual-sync', data.totalStudents ?? 0);
+        } catch {
+          // Non-fatal if Firestore heartbeat write is blocked/offline
+        }
       }
       if (data.stats) setStats(data.stats);
       await fetchStudents();
@@ -237,7 +317,7 @@ export function AdminDashboard({
     setNotice(null);
 
     try {
-      await exportCombinedHerBoardingPassPdf(students, loadStoredBoardingPassSettings(), {
+      await exportCombinedHerBoardingPassPdf(students, herPassSettings, {
         filterLabel: filterParts.length > 0 ? filterParts.join(', ') : 'Semua Santri',
         onProgress: (done, total) => setHerPdfProgress({ done, total }),
       });
@@ -289,6 +369,10 @@ export function AdminDashboard({
         return;
       }
 
+      if (isCloudAdmin) {
+        await saveCloudStudentOverride(data.student, stats?.totalStudents ?? students.length);
+      }
+
       setStudents((prev) =>
         prev.map((item) => (item.bsi === data.student?.bsi ? data.student : item))
       );
@@ -298,7 +382,9 @@ export function AdminDashboard({
       setEditingStudent(null);
       setNotice({
         type: 'success',
-        text: `Status SPP ${data.student.nama} (${data.student.bsi}) berhasil diperbarui.`,
+        text: isCloudAdmin
+          ? `Status SPP ${data.student.nama} (${data.student.bsi}) berhasil diperbarui dan disinkronkan ke seluruh perangkat.`
+          : `Status SPP ${data.student.nama} (${data.student.bsi}) berhasil diperbarui secara lokal.`,
       });
     } catch {
       setNotice({ type: 'error', text: 'Kesalahan jaringan saat menyimpan status SPP.' });
@@ -382,10 +468,17 @@ export function AdminDashboard({
         return;
       }
 
+      if (isCloudAdmin) {
+        await saveCloudAppConfig(data.config);
+        await saveCloudSyncHeartbeat('config', stats?.totalStudents ?? students.length);
+      }
+
       onConfigUpdated(data.config);
       setNotice({
         type: 'success',
-        text: 'Kustomisasi logo, deskripsi, dan tata letak tombol berhasil disimpan.',
+        text: isCloudAdmin
+          ? 'Kustomisasi logo, deskripsi, dan tata letak tombol tersimpan dan otomatis diperbarui ke seluruh perangkat.'
+          : 'Kustomisasi logo, deskripsi, dan tata letak tombol berhasil disimpan.',
       });
     } catch {
       setNotice({ type: 'error', text: 'Kesalahan jaringan saat menyimpan konfigurasi UI.' });
@@ -539,6 +632,63 @@ export function AdminDashboard({
           <Activity className="h-4 w-4" />
           <span>Monitoring & Keamanan</span>
         </button>
+      </div>
+
+      {/* Cloud Sync Online Status Bar */}
+      <div
+        className={`mt-4 flex flex-col justify-between gap-3 rounded-xl border px-4 py-3 text-xs sm:flex-row sm:items-center ${
+          isCloudAdmin
+            ? 'border-emerald-200 bg-emerald-50/70 text-emerald-900'
+            : 'border-amber-200 bg-amber-50/80 text-amber-900'
+        }`}
+      >
+        <div className="flex items-start gap-2.5 sm:items-center">
+          {isCloudAdmin ? (
+            <Cloud className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700 sm:mt-0" />
+          ) : (
+            <CloudOff className="mt-0.5 h-4 w-4 shrink-0 text-amber-700 sm:mt-0" />
+          )}
+          <div>
+            {isCloudAdmin ? (
+              <p>
+                <span className="font-semibold">Cloud Sync Online Aktif</span> ({user?.email}) —
+                Perubahan SPP, HER, dan tampilan otomatis tersinkron ke semua perangkat.
+              </p>
+            ) : (
+              <p>
+                <span className="font-semibold">Mode Lokal</span> — Hubungkan akun Google Admin
+                agar perubahan otomatis terupdate online di semua perangkat.
+              </p>
+            )}
+          </div>
+        </div>
+
+        <div className="flex shrink-0 items-center gap-2">
+          {isCloudAdmin ? (
+            <button
+              type="button"
+              onClick={() => void handleDisconnectCloud()}
+              disabled={cloudBusy}
+              className="rounded-lg border border-emerald-300 bg-white px-3 py-1.5 text-xs font-medium text-emerald-800 transition hover:border-rose-300 hover:text-rose-700 disabled:opacity-50"
+            >
+              Putuskan Google
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => void handleConnectCloud()}
+              disabled={cloudBusy || checkingAdmin}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-teal-700 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-teal-800 disabled:opacity-50"
+            >
+              <Cloud className="h-3.5 w-3.5" />
+              <span>
+                {cloudBusy || checkingAdmin
+                  ? 'Menghubungkan...'
+                  : 'Aktifkan Cloud Sync (Google)'}
+              </span>
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Notification Banner */}
@@ -765,6 +915,9 @@ export function AdminDashboard({
         <HerSemesterTab
           token={token}
           refreshSignal={herRefreshSignal}
+          cloudSyncVersion={cloudSyncVersion}
+          passSettings={herPassSettings}
+          onPassSettingsChange={onHerPassSettingsChange}
           onStudentUpdated={(updatedStudent, updatedStats) => {
             setStudents((prev) =>
               prev.map((item) => (item.bsi === updatedStudent.bsi ? updatedStudent : item))

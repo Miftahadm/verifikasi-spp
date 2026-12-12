@@ -1,13 +1,23 @@
 import { Search, ShieldCheck } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AdminAuthModal } from './components/AdminAuthModal.tsx';
 import { AdminDashboard } from './components/AdminDashboard.tsx';
 import { BrandMark } from './components/BrandMark.tsx';
 import { OfflineIndicator } from './components/OfflineIndicator.tsx';
 import { PWAInstallButton } from './components/PWAInstallButton.tsx';
 import { WalsanSearchView } from './components/WalsanSearchView.tsx';
+import { FirebaseProvider } from './context/FirebaseContext.tsx';
+import {
+  subscribeAppConfig,
+  subscribeHerPassSettings,
+  subscribeSyncMeta,
+} from './lib/cloudSync.ts';
+import {
+  loadStoredBoardingPassSettings,
+  saveStoredBoardingPassSettings,
+} from './lib/herBoardingPass.ts';
 import { SentryErrorBoundary } from './lib/monitoring.ts';
-import type { AppConfig } from './types/adm.ts';
+import type { AppConfig, HerBoardingPassSettings } from './types/adm.ts';
 
 const INITIAL_CONFIG: AppConfig = {
   appName: 'Validator SPP',
@@ -37,11 +47,16 @@ const INITIAL_CONFIG: AppConfig = {
 
 type ActiveRoleView = 'walsan' | 'admin';
 
-export default function App() {
+function AppContent() {
   const [config, setConfig] = useState<AppConfig>(INITIAL_CONFIG);
+  const [herPassSettings, setHerPassSettings] = useState<HerBoardingPassSettings>(() =>
+    loadStoredBoardingPassSettings()
+  );
+  const [cloudSyncVersion, setCloudSyncVersion] = useState(0);
   const [activeView, setActiveView] = useState<ActiveRoleView>('walsan');
   const [adminToken, setAdminToken] = useState<string | null>(null);
   const [authModalOpen, setAuthModalOpen] = useState(false);
+  const lastSyncMetaRef = useRef<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -59,6 +74,43 @@ export default function App() {
     return () => {
       active = false;
     };
+  }, []);
+
+  useEffect(() => {
+    const unsubConfig = subscribeAppConfig((cloudConfig) => {
+      setConfig(cloudConfig);
+    });
+
+    const unsubHerPass = subscribeHerPassSettings((cloudSettings) => {
+      setHerPassSettings(cloudSettings);
+      saveStoredBoardingPassSettings(cloudSettings);
+    });
+
+    const unsubSyncMeta = subscribeSyncMeta((meta) => {
+      if (lastSyncMetaRef.current !== meta.updatedAt) {
+        lastSyncMetaRef.current = meta.updatedAt;
+        setCloudSyncVersion((v) => v + 1);
+      }
+    });
+
+    return () => {
+      unsubConfig();
+      unsubHerPass();
+      unsubSyncMeta();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (config.appName) {
+      document.title = config.subtitle
+        ? `${config.appName} — ${config.subtitle}`
+        : config.appName;
+    }
+  }, [config.appName, config.subtitle]);
+
+  const handleHerPassSettingsChange = useCallback((next: HerBoardingPassSettings) => {
+    setHerPassSettings(next);
+    saveStoredBoardingPassSettings(next);
   }, []);
 
   function handleOpenAdmin() {
@@ -80,6 +132,119 @@ export default function App() {
   }
 
   return (
+    <div className="flex min-h-screen flex-col bg-slate-50 text-slate-900">
+      <OfflineIndicator />
+
+      {/* 3-Zone Top Navigation Bar */}
+      <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur-xs">
+        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
+          {/* Zone 1: Brand Wordmark (logo opens Admin portal, text returns to Walsan) */}
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={handleOpenAdmin}
+              aria-label="Masuk Portal Admin"
+              title="Masuk Portal Admin"
+              className="cursor-pointer rounded-lg transition hover:opacity-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-700/40"
+            >
+              <BrandMark logoUrl={config.logoUrl} appName={config.appName} size="sm" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveView('walsan')}
+              className="text-left leading-tight"
+            >
+              <span className="block text-sm font-semibold tracking-tight text-slate-900">
+                {config.appName}
+              </span>
+              <span className="hidden text-[11px] text-slate-500 sm:block">
+                {config.subtitle}
+              </span>
+            </button>
+          </div>
+
+          {/* Zone 2: Navigation Links */}
+          <nav aria-label="Peran Pengguna" className="flex items-center gap-1 sm:gap-2">
+            <button
+              type="button"
+              onClick={() => setActiveView('walsan')}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+                activeView === 'walsan'
+                  ? 'bg-slate-100 text-slate-900'
+                  : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+              }`}
+            >
+              <Search className="h-3.5 w-3.5" />
+              <span>Cek Walsan</span>
+            </button>
+
+            {adminToken && (
+              <button
+                type="button"
+                onClick={() => setActiveView('admin')}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+                  activeView === 'admin'
+                    ? 'bg-teal-50 text-teal-800'
+                    : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+                }`}
+              >
+                <ShieldCheck className="h-3.5 w-3.5" />
+                <span>Panel Admin</span>
+              </button>
+            )}
+          </nav>
+
+          {/* Zone 3: Primary Action + PWA Install */}
+          <div className="flex items-center gap-2">
+            <PWAInstallButton />
+            {adminToken && (
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:border-rose-300 hover:text-rose-700"
+              >
+                Keluar
+              </button>
+            )}
+          </div>
+        </div>
+      </header>
+
+      <div className="flex-1">
+        {activeView === 'admin' && adminToken ? (
+          <AdminDashboard
+            token={adminToken}
+            config={config}
+            herPassSettings={herPassSettings}
+            cloudSyncVersion={cloudSyncVersion}
+            onConfigUpdated={setConfig}
+            onHerPassSettingsChange={handleHerPassSettingsChange}
+            onLogout={handleLogout}
+          />
+        ) : (
+          <WalsanSearchView
+            config={config}
+            cloudSyncVersion={cloudSyncVersion}
+            onLogoClick={handleOpenAdmin}
+          />
+        )}
+      </div>
+
+      <footer className="border-t border-slate-200 bg-white py-4 text-center text-xs text-slate-500">
+        {config.appName} · {config.subtitle} — Pencarian Wali Santri Read-Only
+      </footer>
+
+      <AdminAuthModal
+        isOpen={authModalOpen}
+        onClose={() => setAuthModalOpen(false)}
+        onAuthenticated={handleAuthenticated}
+      />
+    </div>
+  );
+}
+
+export default function App() {
+  return (
     <SentryErrorBoundary
       fallback={
         <div className="flex min-h-screen items-center justify-center bg-slate-50 p-6 text-center">
@@ -99,107 +264,9 @@ export default function App() {
         </div>
       }
     >
-      <div className="flex min-h-screen flex-col bg-slate-50 text-slate-900">
-        <OfflineIndicator />
-
-        {/* 3-Zone Top Navigation Bar */}
-        <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur-xs">
-          <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
-            {/* Zone 1: Brand Wordmark (logo opens Admin portal, text returns to Walsan) */}
-            <div className="flex items-center gap-2.5">
-              <button
-                type="button"
-                onClick={handleOpenAdmin}
-                aria-label="Masuk Portal Admin"
-                title="Masuk Portal Admin"
-                className="cursor-pointer rounded-lg transition hover:opacity-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-700/40"
-              >
-                <BrandMark logoUrl={config.logoUrl} appName={config.appName} size="sm" />
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveView('walsan')}
-                className="text-left leading-tight"
-              >
-                <span className="block text-sm font-semibold tracking-tight text-slate-900">
-                  {config.appName}
-                </span>
-                <span className="hidden text-[11px] text-slate-500 sm:block">
-                  {config.subtitle}
-                </span>
-              </button>
-            </div>
-
-            {/* Zone 2: Navigation Links */}
-            <nav aria-label="Peran Pengguna" className="flex items-center gap-1 sm:gap-2">
-              <button
-                type="button"
-                onClick={() => setActiveView('walsan')}
-                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
-                  activeView === 'walsan'
-                    ? 'bg-slate-100 text-slate-900'
-                    : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
-                }`}
-              >
-                <Search className="h-3.5 w-3.5" />
-                <span>Cek Walsan</span>
-              </button>
-
-              {adminToken && (
-                <button
-                  type="button"
-                  onClick={() => setActiveView('admin')}
-                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
-                    activeView === 'admin'
-                      ? 'bg-teal-50 text-teal-800'
-                      : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
-                  }`}
-                >
-                  <ShieldCheck className="h-3.5 w-3.5" />
-                  <span>Panel Admin</span>
-                </button>
-              )}
-            </nav>
-
-            {/* Zone 3: Primary Action + PWA Install */}
-            <div className="flex items-center gap-2">
-              <PWAInstallButton />
-              {adminToken && (
-                <button
-                  type="button"
-                  onClick={handleLogout}
-                  className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:border-rose-300 hover:text-rose-700"
-                >
-                  Keluar
-                </button>
-              )}
-            </div>
-          </div>
-        </header>
-
-        <div className="flex-1">
-          {activeView === 'admin' && adminToken ? (
-            <AdminDashboard
-              token={adminToken}
-              config={config}
-              onConfigUpdated={setConfig}
-              onLogout={handleLogout}
-            />
-          ) : (
-            <WalsanSearchView config={config} onLogoClick={handleOpenAdmin} />
-          )}
-        </div>
-
-        <footer className="border-t border-slate-200 bg-white py-4 text-center text-xs text-slate-500">
-          {config.appName} · {config.subtitle} — Pencarian Wali Santri Read-Only
-        </footer>
-
-        <AdminAuthModal
-          isOpen={authModalOpen}
-          onClose={() => setAuthModalOpen(false)}
-          onAuthenticated={handleAuthenticated}
-        />
-      </div>
+      <FirebaseProvider>
+        <AppContent />
+      </FirebaseProvider>
     </SentryErrorBoundary>
   );
 }

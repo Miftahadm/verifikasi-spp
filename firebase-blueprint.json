@@ -1,0 +1,279 @@
+{
+  "entities": {
+    "AppConfigDoc": {
+      "title": "AppConfigDoc",
+      "description": "Shared public UI configuration and quick action buttons for Validator SPP.",
+      "type": "object",
+      "properties": {
+        "appName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Display application title."
+        },
+        "subtitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Organization or subtitle."
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 320,
+          "description": "Walsan search portal description."
+        },
+        "logoUrl": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 900000,
+          "description": "Logo URL or base64 data URI."
+        },
+        "buttonLayout": {
+          "type": "string",
+          "enum": ["centered-row", "grid-cards", "minimal"],
+          "description": "Quick action button layout mode."
+        },
+        "searchPlaceholder": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "BSI search input placeholder."
+        },
+        "contactWhatsapp": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 20,
+          "pattern": "^[0-9]+$",
+          "description": "Admin staff WhatsApp number."
+        },
+        "quickActions": {
+          "type": "array",
+          "description": "Quick action link items shown below search (max 6)."
+        },
+        "updatedBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of admin who updated the config."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last update."
+        }
+      },
+      "required": [
+        "appName",
+        "subtitle",
+        "description",
+        "logoUrl",
+        "buttonLayout",
+        "searchPlaceholder",
+        "contactWhatsapp",
+        "quickActions",
+        "updatedBy",
+        "updatedAt"
+      ]
+    },
+    "HerBoardingPassDoc": {
+      "title": "HerBoardingPassDoc",
+      "description": "Shared Garuda-style HER Boarding Pass template settings and visibility toggles.",
+      "type": "object",
+      "properties": {
+        "institutionTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "passTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "backToSchoolLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "notedText": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "termsText": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "theme": {
+          "type": "string",
+          "enum": ["garuda-green", "garuda-navy"]
+        },
+        "showKeteranganHer": {
+          "type": "boolean"
+        },
+        "keteranganHerText": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "showStatusHer": {
+          "type": "boolean"
+        },
+        "statusHerText": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "showNoted": {
+          "type": "boolean"
+        },
+        "updatedBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "institutionTitle",
+        "passTitle",
+        "backToSchoolLabel",
+        "notedText",
+        "termsText",
+        "theme",
+        "showKeteranganHer",
+        "keteranganHerText",
+        "showStatusHer",
+        "statusHerText",
+        "showNoted",
+        "updatedBy",
+        "updatedAt"
+      ]
+    },
+    "StudentOverrideDoc": {
+      "title": "StudentOverrideDoc",
+      "description": "Non-PII cloud overrides for santri SPP (JAN-JUNI) and HER Semester status keyed by BSI.",
+      "type": "object",
+      "properties": {
+        "bsi": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 32,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "payments": {
+          "type": "object",
+          "description": "Monthly SPP values for JAN, FEB, MAR, APR, MEI, JUNI."
+        },
+        "herKelas": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "sudahHer": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "herNaikKelas": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "updatedBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "bsi",
+        "payments",
+        "herKelas",
+        "sudahHer",
+        "herNaikKelas",
+        "updatedBy",
+        "updatedAt"
+      ]
+    },
+    "SyncMetaDoc": {
+      "title": "SyncMetaDoc",
+      "description": "Lightweight synchronization heartbeat document to notify connected clients of updates.",
+      "type": "object",
+      "properties": {
+        "lastEvent": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "totalStudents": {
+          "type": "integer"
+        },
+        "updatedBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["lastEvent", "totalStudents", "updatedBy", "updatedAt"]
+    },
+    "AdminMemberDoc": {
+      "title": "AdminMemberDoc",
+      "description": "Authorized admin UID registry for role verification.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "role", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/settings/app_config": {
+      "schema": { "$ref": "#/entities/AppConfigDoc" },
+      "description": "Public UI customization document synced in real-time across all devices."
+    },
+    "/settings/her_boarding_pass": {
+      "schema": { "$ref": "#/entities/HerBoardingPassDoc" },
+      "description": "HER Boarding Pass template and visibility settings synced across devices."
+    },
+    "/studentOverrides/{bsi}": {
+      "schema": { "$ref": "#/entities/StudentOverrideDoc" },
+      "description": "Real-time SPP and HER status overrides per student BSI (non-PII)."
+    },
+    "/syncMeta/{metaId}": {
+      "schema": { "$ref": "#/entities/SyncMetaDoc" },
+      "description": "Global sync heartbeat marker updated after admin data operations."
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminMemberDoc" },
+      "description": "Authorized admin member documents."
+    }
+  }
+}

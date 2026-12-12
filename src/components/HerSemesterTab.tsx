@@ -1,6 +1,7 @@
 import {
   AlertCircle,
   CheckCircle2,
+  Cloud,
   Edit3,
   Eye,
   FileSpreadsheet,
@@ -12,13 +13,19 @@ import {
   SlidersHorizontal,
   X,
 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useFirebase } from '../context/FirebaseContext.tsx';
+import {
+  fetchAllCloudStudentOverrides,
+  mergeStudentWithCloudOverride,
+  saveCloudHerPassSettings,
+  saveCloudStudentOverride,
+  saveCloudSyncHeartbeat,
+} from '../lib/cloudSync.ts';
 import {
   DEFAULT_BOARDING_PASS_SETTINGS,
   downloadHerBoardingPassJpeg,
   exportCombinedHerBoardingPassPdf,
-  loadStoredBoardingPassSettings,
-  saveStoredBoardingPassSettings,
 } from '../lib/herBoardingPass.ts';
 import {
   exportHerExcelReport,
@@ -39,6 +46,9 @@ import { HerBoardingPassModal } from './HerBoardingPassModal.tsx';
 interface HerSemesterTabProps {
   token: string;
   refreshSignal: number;
+  cloudSyncVersion: number;
+  passSettings: HerBoardingPassSettings;
+  onPassSettingsChange: (settings: HerBoardingPassSettings) => void;
   onStudentUpdated: (student: SantriRecord, stats?: AdminStatsSummary) => void;
   onNotice: (notice: { type: 'success' | 'error'; text: string }) => void;
   onAuthExpired: () => void;
@@ -49,10 +59,14 @@ const PAGE_SIZE = 25;
 export function HerSemesterTab({
   token,
   refreshSignal,
+  cloudSyncVersion,
+  passSettings,
+  onPassSettingsChange,
   onStudentUpdated,
   onNotice,
   onAuthExpired,
 }: HerSemesterTabProps) {
+  const { isCloudAdmin } = useFirebase();
   const [students, setStudents] = useState<SantriRecord[]>([]);
   const [classes, setClasses] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
@@ -64,10 +78,11 @@ export function HerSemesterTab({
   const [page, setPage] = useState(1);
 
   // Boarding Pass Customization Settings
-  const [passSettings, setPassSettings] = useState<HerBoardingPassSettings>(() =>
-    loadStoredBoardingPassSettings()
-  );
   const [showPassSettings, setShowPassSettings] = useState(false);
+  const [cloudPassSyncState, setCloudPassSyncState] = useState<'idle' | 'saving' | 'saved'>('idle');
+  const savePassTimerRef = useRef<number | null>(null);
+  const lastCloudVersionRef = useRef<number>(cloudSyncVersion);
+  const studentCountRef = useRef<number>(0);
 
   // Edit HER Modal
   const [editingStudent, setEditingStudent] = useState<SantriRecord | null>(null);
@@ -84,6 +99,18 @@ export function HerSemesterTab({
   const [exportingExcel, setExportingExcel] = useState(false);
   const [herPdfProgress, setHerPdfProgress] = useState<{ done: number; total: number } | null>(null);
 
+  useEffect(() => {
+    studentCountRef.current = students.length;
+  }, [students.length]);
+
+  useEffect(() => {
+    return () => {
+      if (savePassTimerRef.current !== null) {
+        window.clearTimeout(savePassTimerRef.current);
+      }
+    };
+  }, []);
+
   const loadAllStudents = useCallback(async () => {
     setLoading(true);
     try {
@@ -99,22 +126,64 @@ export function HerSemesterTab({
         onNotice({ type: 'error', text: data.error || 'Gagal memuat data HER santri.' });
         return;
       }
-      setStudents(data.students);
+
+      let nextStudents = data.students;
+      if (isCloudAdmin) {
+        try {
+          const overrides = await fetchAllCloudStudentOverrides();
+          if (overrides.size > 0) {
+            nextStudents = nextStudents.map((item) =>
+              mergeStudentWithCloudOverride(item, overrides.get(item.bsi))
+            );
+          }
+        } catch {
+          // Retain server list if Firestore list fails transiently
+        }
+      }
+
+      setStudents(nextStudents);
       setClasses(data.classes);
     } catch {
       onNotice({ type: 'error', text: 'Gagal menghubungi server untuk memuat data HER.' });
     } finally {
       setLoading(false);
     }
-  }, [token, onAuthExpired, onNotice]);
+  }, [token, isCloudAdmin, onAuthExpired, onNotice]);
 
   useEffect(() => {
     void loadAllStudents();
   }, [loadAllStudents, refreshSignal]);
 
+  useEffect(() => {
+    if (cloudSyncVersion !== lastCloudVersionRef.current) {
+      lastCloudVersionRef.current = cloudSyncVersion;
+      void loadAllStudents();
+    }
+  }, [cloudSyncVersion, loadAllStudents]);
+
   function updatePassSettings(next: HerBoardingPassSettings) {
-    setPassSettings(next);
-    saveStoredBoardingPassSettings(next);
+    onPassSettingsChange(next);
+    if (!isCloudAdmin) return;
+
+    if (savePassTimerRef.current !== null) {
+      window.clearTimeout(savePassTimerRef.current);
+    }
+    setCloudPassSyncState('saving');
+    savePassTimerRef.current = window.setTimeout(() => {
+      void (async () => {
+        try {
+          await saveCloudHerPassSettings(next);
+          await saveCloudSyncHeartbeat('her-pass-settings', studentCountRef.current);
+          setCloudPassSyncState('saved');
+        } catch {
+          setCloudPassSyncState('idle');
+          onNotice({
+            type: 'error',
+            text: 'Gagal menyinkronkan pengaturan Boarding Pass ke Cloud.',
+          });
+        }
+      })();
+    }, 1000);
   }
 
   function handleThemeChange(theme: HerBoardingPassTheme) {
@@ -215,6 +284,10 @@ export function HerSemesterTab({
         return;
       }
 
+      if (isCloudAdmin) {
+        await saveCloudStudentOverride(data.student, students.length);
+      }
+
       setStudents((prev) =>
         prev.map((item) => (item.bsi === data.student?.bsi ? data.student : item))
       );
@@ -222,7 +295,9 @@ export function HerSemesterTab({
       setEditingStudent(null);
       onNotice({
         type: 'success',
-        text: `Data HER Semester ${data.student.nama} (${data.student.bsi}) berhasil diperbarui.`,
+        text: isCloudAdmin
+          ? `Data HER Semester ${data.student.nama} (${data.student.bsi}) berhasil diperbarui dan disinkronkan online.`
+          : `Data HER Semester ${data.student.nama} (${data.student.bsi}) berhasil diperbarui.`,
       });
     } catch {
       onNotice({ type: 'error', text: 'Kesalahan jaringan saat menyimpan status HER.' });
@@ -445,6 +520,12 @@ export function HerSemesterTab({
                 <h3 className="text-xs font-semibold text-slate-900">
                   Kustomisasi Template Boarding Pass HER (Format JPEG)
                 </h3>
+                {isCloudAdmin && cloudPassSyncState !== 'idle' && (
+                  <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700">
+                    <Cloud className="h-3 w-3" />
+                    {cloudPassSyncState === 'saving' ? 'Menyimpan ke Cloud...' : 'Tersinkron Online'}
+                  </span>
+                )}
               </div>
               <button
                 type="button"
