@@ -7,6 +7,7 @@ import {
   CloudOff,
   Database,
   Edit3,
+  Eye,
   KeyRound,
   LayoutGrid,
   LogOut,
@@ -50,6 +51,7 @@ import {
   type SantriRecord,
 } from '../types/adm.ts';
 import { BrandMark } from './BrandMark.tsx';
+import { HerBoardingPassModal } from './HerBoardingPassModal.tsx';
 import { HerSemesterTab } from './HerSemesterTab.tsx';
 
 interface AdminDashboardProps {
@@ -110,6 +112,7 @@ export function AdminDashboard({
 
   // Payment editor modal state
   const [editingStudent, setEditingStudent] = useState<SantriRecord | null>(null);
+  const [previewStudent, setPreviewStudent] = useState<SantriRecord | null>(null);
   const [paymentDraft, setPaymentDraft] = useState<MonthlyPayments>({
     JAN: '',
     FEB: '',
@@ -634,63 +637,6 @@ export function AdminDashboard({
         </button>
       </div>
 
-      {/* Cloud Sync Online Status Bar */}
-      <div
-        className={`mt-4 flex flex-col justify-between gap-3 rounded-xl border px-4 py-3 text-xs sm:flex-row sm:items-center ${
-          isCloudAdmin
-            ? 'border-emerald-200 bg-emerald-50/70 text-emerald-900'
-            : 'border-amber-200 bg-amber-50/80 text-amber-900'
-        }`}
-      >
-        <div className="flex items-start gap-2.5 sm:items-center">
-          {isCloudAdmin ? (
-            <Cloud className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700 sm:mt-0" />
-          ) : (
-            <CloudOff className="mt-0.5 h-4 w-4 shrink-0 text-amber-700 sm:mt-0" />
-          )}
-          <div>
-            {isCloudAdmin ? (
-              <p>
-                <span className="font-semibold">Cloud Sync Online Aktif</span> ({user?.email}) —
-                Perubahan SPP, HER, dan tampilan otomatis tersinkron ke semua perangkat.
-              </p>
-            ) : (
-              <p>
-                <span className="font-semibold">Mode Lokal</span> — Hubungkan akun Google Admin
-                agar perubahan otomatis terupdate online di semua perangkat.
-              </p>
-            )}
-          </div>
-        </div>
-
-        <div className="flex shrink-0 items-center gap-2">
-          {isCloudAdmin ? (
-            <button
-              type="button"
-              onClick={() => void handleDisconnectCloud()}
-              disabled={cloudBusy}
-              className="rounded-lg border border-emerald-300 bg-white px-3 py-1.5 text-xs font-medium text-emerald-800 transition hover:border-rose-300 hover:text-rose-700 disabled:opacity-50"
-            >
-              Putuskan Google
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={() => void handleConnectCloud()}
-              disabled={cloudBusy || checkingAdmin}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-teal-700 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-teal-800 disabled:opacity-50"
-            >
-              <Cloud className="h-3.5 w-3.5" />
-              <span>
-                {cloudBusy || checkingAdmin
-                  ? 'Menghubungkan...'
-                  : 'Aktifkan Cloud Sync (Google)'}
-              </span>
-            </button>
-          )}
-        </div>
-      </div>
-
       {/* Notification Banner */}
       {notice && (
         <div
@@ -860,14 +806,24 @@ export function AdminDashboard({
                           );
                         })}
                         <td className="px-4 py-3 text-right">
-                          <button
-                            type="button"
-                            onClick={() => openPaymentEditor(student)}
-                            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition hover:border-teal-600 hover:text-teal-700"
-                          >
-                            <Edit3 className="h-3.5 w-3.5" />
-                            <span>Edit SPP</span>
-                          </button>
+                          <div className="inline-flex items-center justify-end gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => setPreviewStudent(student)}
+                              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition hover:border-emerald-600 hover:text-emerald-700"
+                            >
+                              <Eye className="h-3.5 w-3.5" />
+                              <span>View</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => openPaymentEditor(student)}
+                              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition hover:border-teal-600 hover:text-teal-700"
+                            >
+                              <Edit3 className="h-3.5 w-3.5" />
+                              <span>Edit SPP</span>
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     ))
@@ -1410,6 +1366,21 @@ export function AdminDashboard({
           </div>
         </div>
       )}
+
+      {/* Boarding Pass Preview & JPEG Download Modal */}
+      <HerBoardingPassModal
+        student={previewStudent}
+        settings={herPassSettings}
+        onChangeTheme={(theme) => onHerPassSettingsChange({ ...herPassSettings, theme })}
+        onUpdateSettings={onHerPassSettingsChange}
+        onClose={() => setPreviewStudent(null)}
+        onDownloaded={(downloadedStudent) =>
+          setNotice({
+            type: 'success',
+            text: `Boarding pass JPEG untuk ${downloadedStudent.nama} berhasil diunduh.`,
+          })
+        }
+      />
     </main>
   );
 }
