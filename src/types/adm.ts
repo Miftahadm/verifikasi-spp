@@ -38,6 +38,7 @@ export interface SantriRecord {
   herKelas: string;
   herNaikKelas: string;
   linkFoto: string;
+  siCashless: string;
   saldoCashless: string;
   nis: string;
   nisn: string;
@@ -55,6 +56,20 @@ export interface QuickActionItem {
   url: string;
 }
 
+export type PortalMenuKey =
+  | 'pembelajaran'
+  | 'tahfidz'
+  | 'tahsin'
+  | 'keuangan'
+  | 'boarding'
+  | 'prestasi'
+  | 'agenda'
+  | 'perizinan'
+  | 'tanya'
+  | 'akun';
+
+export type PortalMenuVisibility = Record<PortalMenuKey, boolean>;
+
 export interface AppConfig {
   appName: string;
   subtitle: string;
@@ -65,6 +80,7 @@ export interface AppConfig {
   contactWhatsapp: string;
   quickActions: QuickActionItem[];
   showWalsanBoardingPass: boolean;
+  menuVisibility?: PortalMenuVisibility;
   updatedAt: string;
 }
 
@@ -108,6 +124,7 @@ export interface WalsanSantriResult {
   herKelas: string;
   herNaikKelas: string;
   linkFoto: string;
+  siCashless: string;
   saldoCashless: string;
   payments: MonthlyPayments;
   semesterGanjil: SantriRecord['semesterGanjil'];
@@ -156,5 +173,101 @@ export interface HerBoardingPassSettings {
   statusHerText: string;
   showNoted: boolean;
 }
+
+export interface PortalAnnouncement {
+  id: string;
+  title: string;
+  date: string;
+  category: string;
+  body: string;
+}
+
+export interface PortalNewsItem {
+  id: string;
+  title: string;
+  date: string;
+  summary: string;
+  tag: string;
+}
+
+export interface PortalAgendaItem {
+  id: string;
+  title: string;
+  date: string;
+  time: string;
+  location: string;
+  category: string;
+}
+
+export interface PortalContent {
+  welcomeHeadline: string;
+  welcomeSubtext: string;
+  leadershipQuote: string;
+  leadershipAuthor: string;
+  leadershipRole: string;
+  announcements: PortalAnnouncement[];
+  news: PortalNewsItem[];
+  agenda: PortalAgendaItem[];
+  updatedAt: string;
+}
+
+export interface TahfidzSetoranItem {
+  id: string;
+  date: string;
+  type: 'Hafalan Baru' | 'Murajaah Wajib' | 'Murajaah' | "Tasmi'";
+  surahRange: string;
+  ayatCount: number;
+  note: string;
+  score: string;
+}
+
+export interface PrestasiItem {
+  id: string;
+  title: string;
+  level: string;
+  date: string;
+  organizer: string;
+}
+
+export interface PerizinanItem {
+  id: string;
+  type: 'Izin Pulang' | 'Kesehatan' | 'Kegiatan Luar';
+  date: string;
+  status: 'Disetujui' | 'Selesai' | 'Dalam Pemantauan';
+  note: string;
+}
+
+export interface DailyScheduleSession {
+  time: string;
+  subject: string;
+  teacher: string;
+  status: 'Hadir' | 'Izin' | 'Sakit' | 'Terjadwal';
+  note: string;
+}
+
+export interface SantriPortalProfile {
+  bsi: string;
+  schoolAttendanceDone: number;
+  schoolAttendanceTotal: number;
+  pesantrenAttendanceDone: number;
+  pesantrenAttendanceTotal: number;
+  monthlyAttendanceTrend: Array<{ month: string; percent: number }>;
+  tahfidzPercent: number;
+  tahfidzJuzCompleted: number;
+  tahfidzTotalAyat: number;
+  tahfidzLastSurah: string;
+  tahfidzNextTarget: string;
+  juzStatuses: Array<{ juz: number; status: 'tasmi' | 'full' | 'partial' | 'empty' }>;
+  setoranHistory: TahfidzSetoranItem[];
+  tahsinLevel: string;
+  tahsinCompletedModules: number;
+  tahsinTotalModules: number;
+  tahsinNote: string;
+  prestasi: PrestasiItem[];
+  perizinan: PerizinanItem[];
+  dailySchedule: DailyScheduleSession[];
+  updatedAt: string;
+}
+
 
 

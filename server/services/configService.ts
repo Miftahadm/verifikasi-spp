@@ -1,7 +1,13 @@
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import type { AppConfig, ButtonLayoutMode, QuickActionItem } from '../../src/types/adm.ts';
+import type {
+  AppConfig,
+  ButtonLayoutMode,
+  PortalMenuKey,
+  PortalMenuVisibility,
+  QuickActionItem,
+} from '../../src/types/adm.ts';
 
 function getConfigFile(): string {
   let dir: string;
@@ -33,8 +39,49 @@ export const DEFAULT_APP_CONFIG: AppConfig = {
     },
   ],
   showWalsanBoardingPass: true,
+  menuVisibility: {
+    pembelajaran: true,
+    tahfidz: true,
+    tahsin: true,
+    keuangan: true,
+    boarding: true,
+    prestasi: true,
+    agenda: true,
+    perizinan: true,
+    tanya: true,
+    akun: true,
+  },
   updatedAt: new Date().toISOString(),
 };
+
+const PORTAL_MENU_KEYS: PortalMenuKey[] = [
+  'pembelajaran',
+  'tahfidz',
+  'tahsin',
+  'keuangan',
+  'boarding',
+  'prestasi',
+  'agenda',
+  'perizinan',
+  'tanya',
+  'akun',
+];
+
+function sanitizeMenuVisibility(
+  raw: unknown,
+  fallback: PortalMenuVisibility = DEFAULT_APP_CONFIG.menuVisibility!
+): PortalMenuVisibility {
+  const next: PortalMenuVisibility = { ...fallback };
+  if (raw && typeof raw === 'object') {
+    const obj = raw as Record<string, unknown>;
+    for (const key of PORTAL_MENU_KEYS) {
+      if (typeof obj[key] === 'boolean') {
+        next[key] = obj[key] as boolean;
+      }
+    }
+  }
+  return next;
+}
 
 const VALID_LAYOUTS: ReadonlySet<ButtonLayoutMode> = new Set([
   'centered-row',
@@ -133,6 +180,7 @@ export function getAppConfig(): AppConfig {
         typeof parsed.showWalsanBoardingPass === 'boolean'
           ? parsed.showWalsanBoardingPass
           : DEFAULT_APP_CONFIG.showWalsanBoardingPass,
+      menuVisibility: sanitizeMenuVisibility(parsed.menuVisibility, DEFAULT_APP_CONFIG.menuVisibility!),
       updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : DEFAULT_APP_CONFIG.updatedAt,
     };
   } catch {
@@ -183,6 +231,9 @@ export function updateAppConfig(patch: Partial<AppConfig>): AppConfig {
       typeof patch.showWalsanBoardingPass === 'boolean'
         ? patch.showWalsanBoardingPass
         : current.showWalsanBoardingPass,
+    menuVisibility: patch.menuVisibility
+      ? sanitizeMenuVisibility(patch.menuVisibility, current.menuVisibility ?? DEFAULT_APP_CONFIG.menuVisibility!)
+      : sanitizeMenuVisibility(current.menuVisibility, DEFAULT_APP_CONFIG.menuVisibility!),
     updatedAt: new Date().toISOString(),
   };
 

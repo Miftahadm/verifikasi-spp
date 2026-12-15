@@ -1,8 +1,11 @@
 import {
   Activity,
   Bell,
+  BookOpen,
   Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Cloud,
   CloudOff,
   Database,
@@ -49,6 +52,7 @@ import {
   type QuickActionItem,
   type SantriRecord,
 } from '../types/adm.ts';
+import { AdminPortalTab } from './AdminPortalTab.tsx';
 import { BrandMark } from './BrandMark.tsx';
 import { HerSemesterTab } from './HerSemesterTab.tsx';
 
@@ -62,7 +66,7 @@ interface AdminDashboardProps {
   onLogout: () => void;
 }
 
-type AdminTab = 'students' | 'her' | 'appearance' | 'monitoring';
+type AdminTab = 'students' | 'her' | 'portal' | 'appearance' | 'monitoring';
 
 const PAGE_SIZE = 25;
 
@@ -107,6 +111,7 @@ export function AdminDashboard({
   const [selectedClass, setSelectedClass] = useState('all');
   const [selectedStatus, setSelectedStatus] = useState('all');
   const [page, setPage] = useState(1);
+  const [showStudentTable, setShowStudentTable] = useState(false);
 
   // Payment editor modal state
   const [editingStudent, setEditingStudent] = useState<SantriRecord | null>(null);
@@ -604,13 +609,13 @@ export function AdminDashboard({
   return (
     <main className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6">
       {/* Header & Admin Sub-Navigation */}
-      <div className="flex flex-col justify-between gap-4 border-b border-slate-200 pb-5 sm:flex-row sm:items-center">
+      <div className="flex flex-col justify-between gap-4 border-b border-slate-200 pb-5 sm:flex-row sm:items-center dark:border-slate-800">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight text-slate-900 sm:text-2xl">
+          <h1 className="text-xl font-semibold tracking-tight text-slate-900 sm:text-2xl dark:text-slate-100">
             Panel Manajemen Admin
           </h1>
-          <p className="mt-1 text-xs text-slate-500">
-            Kelola pembayaran SPP bulanan (Jan–Jun), HER Semester & boarding pass, antarmuka Walsan, dan pemantauan sistem.
+          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+            Kelola pembayaran SPP bulanan (Jan–Jun), HER Semester & boarding pass, Portal Santri, antarmuka Walsan, dan pemantauan sistem.
           </p>
         </div>
 
@@ -656,14 +661,14 @@ export function AdminDashboard({
       </div>
 
       {/* Tabs */}
-      <div className="mt-5 flex flex-wrap gap-2 border-b border-slate-200">
+      <div className="mt-5 flex flex-wrap gap-2 border-b border-slate-200 dark:border-slate-800">
         <button
           type="button"
           onClick={() => setActiveTab('students')}
-          className={`inline-flex items-center gap-2 border-b-2 px-3 py-2.5 text-xs font-semibold transition ${
+          className={`inline-flex items-center gap-2 border-b-2 px-3 py-2.5 text-xs font-semibold whitespace-nowrap shrink-0 transition ${
             activeTab === 'students'
-              ? 'border-teal-700 text-teal-700'
-              : 'border-transparent text-slate-500 hover:text-slate-800'
+              ? 'border-teal-700 text-teal-700 dark:border-teal-400 dark:text-teal-400'
+              : 'border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
           }`}
         >
           <Database className="h-4 w-4" />
@@ -673,10 +678,10 @@ export function AdminDashboard({
         <button
           type="button"
           onClick={() => setActiveTab('her')}
-          className={`inline-flex items-center gap-2 border-b-2 px-3 py-2.5 text-xs font-semibold transition ${
+          className={`inline-flex items-center gap-2 border-b-2 px-3 py-2.5 text-xs font-semibold whitespace-nowrap shrink-0 transition ${
             activeTab === 'her'
-              ? 'border-teal-700 text-teal-700'
-              : 'border-transparent text-slate-500 hover:text-slate-800'
+              ? 'border-teal-700 text-teal-700 dark:border-teal-400 dark:text-teal-400'
+              : 'border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
           }`}
         >
           <Plane className="h-4 w-4" />
@@ -685,11 +690,24 @@ export function AdminDashboard({
 
         <button
           type="button"
+          onClick={() => setActiveTab('portal')}
+          className={`inline-flex items-center gap-2 border-b-2 px-3 py-2.5 text-xs font-semibold whitespace-nowrap shrink-0 transition ${
+            activeTab === 'portal'
+              ? 'border-teal-700 text-teal-700 dark:border-teal-400 dark:text-teal-400'
+              : 'border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
+          }`}
+        >
+          <BookOpen className="h-4 w-4" />
+          <span>Portal Santri</span>
+        </button>
+
+        <button
+          type="button"
           onClick={() => setActiveTab('appearance')}
-          className={`inline-flex items-center gap-2 border-b-2 px-3 py-2.5 text-xs font-semibold transition ${
+          className={`inline-flex items-center gap-2 border-b-2 px-3 py-2.5 text-xs font-semibold whitespace-nowrap shrink-0 transition ${
             activeTab === 'appearance'
-              ? 'border-teal-700 text-teal-700'
-              : 'border-transparent text-slate-500 hover:text-slate-800'
+              ? 'border-teal-700 text-teal-700 dark:border-teal-400 dark:text-teal-400'
+              : 'border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
           }`}
         >
           <LayoutGrid className="h-4 w-4" />
@@ -699,10 +717,10 @@ export function AdminDashboard({
         <button
           type="button"
           onClick={() => setActiveTab('monitoring')}
-          className={`inline-flex items-center gap-2 border-b-2 px-3 py-2.5 text-xs font-semibold transition ${
+          className={`inline-flex items-center gap-2 border-b-2 px-3 py-2.5 text-xs font-semibold whitespace-nowrap shrink-0 transition ${
             activeTab === 'monitoring'
-              ? 'border-teal-700 text-teal-700'
-              : 'border-transparent text-slate-500 hover:text-slate-800'
+              ? 'border-teal-700 text-teal-700 dark:border-teal-400 dark:text-teal-400'
+              : 'border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
           }`}
         >
           <Activity className="h-4 w-4" />
@@ -874,111 +892,146 @@ export function AdminDashboard({
             </button>
           </div>
 
-          {/* Student Table */}
+          {/* Student Table (Minimized by Default) */}
           <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
-            <div className="overflow-x-auto">
-              <table className="w-full border-collapse text-left text-xs">
-                <thead>
-                  <tr className="border-b border-slate-200 bg-slate-50 text-slate-600">
-                    <th className="px-4 py-3 font-semibold">Santri & BSI</th>
-                    {SPP_TARGET_MONTHS.map((m) => (
-                      <th key={m} className="px-2.5 py-3 text-center font-semibold">
-                        {m}
-                      </th>
-                    ))}
-                    <th className="px-4 py-3 text-right font-semibold">Aksi</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {loadingStudents ? (
-                    <tr>
-                      <td colSpan={8} className="px-4 py-10 text-center text-slate-500">
-                        Memuat data santri...
-                      </td>
-                    </tr>
-                  ) : paginatedStudents.length === 0 ? (
-                    <tr>
-                      <td colSpan={8} className="px-4 py-10 text-center text-slate-500">
-                        Tidak ada santri yang sesuai dengan filter pencarian.
-                      </td>
-                    </tr>
-                  ) : (
-                    paginatedStudents.map((student) => (
-                      <tr key={student.bsi} className="hover:bg-slate-50/70">
-                        <td className="px-4 py-3">
-                          <div className="font-semibold text-slate-900">{student.nama}</div>
-                          <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
-                            <span>{student.kelas}</span>
-                            <span aria-hidden="true">·</span>
-                            <span className="font-mono tabular-nums">{student.bsi}</span>
-                          </div>
-                        </td>
-                        {SPP_TARGET_MONTHS.map((m) => {
-                          const val = student.payments[m];
-                          const ok = isSettled(val);
-                          return (
-                            <td key={m} className="px-2 py-3 text-center">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-slate-50/70 px-4 py-3">
+              <div>
+                <h3 className="text-xs font-semibold text-slate-900">
+                  Tabel Santri &amp; BSI ({students.length} santri)
+                </h3>
+                <p className="text-[11px] text-slate-500">
+                  {showStudentTable
+                    ? 'Klik sel bulan atau Edit SPP untuk memperbarui status pembayaran Jan–Jun.'
+                    : 'Tampilan tabel diminimalkan secara default. Klik Tampilkan Tabel untuk melihat daftar santri.'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowStudentTable((prev) => !prev)}
+                aria-expanded={showStudentTable}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 whitespace-nowrap shrink-0 transition hover:border-teal-600 hover:text-teal-700"
+              >
+                {showStudentTable ? (
+                  <>
+                    <ChevronUp className="h-3.5 w-3.5" />
+                    <span>Minimize</span>
+                  </>
+                ) : (
+                  <>
+                    <ChevronDown className="h-3.5 w-3.5" />
+                    <span>Tampilkan Tabel</span>
+                  </>
+                )}
+              </button>
+            </div>
+
+            {showStudentTable && (
+              <>
+                <div className="overflow-x-auto">
+                  <table className="w-full border-collapse text-left text-xs">
+                    <thead>
+                      <tr className="border-b border-slate-200 bg-slate-50 text-slate-600">
+                        <th className="px-4 py-3 font-semibold">Santri & BSI</th>
+                        {SPP_TARGET_MONTHS.map((m) => (
+                          <th key={m} className="px-2.5 py-3 text-center font-semibold">
+                            {m}
+                          </th>
+                        ))}
+                        <th className="px-4 py-3 text-right font-semibold">Aksi</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {loadingStudents ? (
+                        <tr>
+                          <td colSpan={8} className="px-4 py-10 text-center text-slate-500">
+                            Memuat data santri...
+                          </td>
+                        </tr>
+                      ) : paginatedStudents.length === 0 ? (
+                        <tr>
+                          <td colSpan={8} className="px-4 py-10 text-center text-slate-500">
+                            Tidak ada santri yang sesuai dengan filter pencarian.
+                          </td>
+                        </tr>
+                      ) : (
+                        paginatedStudents.map((student) => (
+                          <tr key={student.bsi} className="hover:bg-slate-50/70">
+                            <td className="px-4 py-3">
+                              <div className="font-semibold text-slate-900">{student.nama}</div>
+                              <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
+                                <span>{student.kelas}</span>
+                                <span aria-hidden="true">·</span>
+                                <span className="font-mono tabular-nums">{student.bsi}</span>
+                              </div>
+                            </td>
+                            {SPP_TARGET_MONTHS.map((m) => {
+                              const val = student.payments[m];
+                              const ok = isSettled(val);
+                              return (
+                                <td key={m} className="px-2 py-3 text-center">
+                                  <button
+                                    type="button"
+                                    onClick={() => openPaymentEditor(student)}
+                                    title={ok ? val : `Input ${m}`}
+                                    className={`inline-flex items-center justify-center rounded-md border px-2 py-1 font-mono text-[11px] tabular-nums transition ${
+                                      ok
+                                        ? 'border-emerald-200 bg-emerald-50 text-emerald-800 hover:border-emerald-400'
+                                        : 'border-slate-200 bg-white text-slate-400 hover:border-teal-600 hover:text-teal-700'
+                                    }`}
+                                  >
+                                    {ok ? <Check className="h-3.5 w-3.5" /> : '-'}
+                                  </button>
+                                </td>
+                              );
+                            })}
+                            <td className="px-4 py-3 text-right">
                               <button
                                 type="button"
                                 onClick={() => openPaymentEditor(student)}
-                                title={ok ? val : `Input ${m}`}
-                                className={`inline-flex items-center justify-center rounded-md border px-2 py-1 font-mono text-[11px] tabular-nums transition ${
-                                  ok
-                                    ? 'border-emerald-200 bg-emerald-50 text-emerald-800 hover:border-emerald-400'
-                                    : 'border-slate-200 bg-white text-slate-400 hover:border-teal-600 hover:text-teal-700'
-                                }`}
+                                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition hover:border-teal-600 hover:text-teal-700"
                               >
-                                {ok ? <Check className="h-3.5 w-3.5" /> : '-'}
+                                <Edit3 className="h-3.5 w-3.5" />
+                                <span>Edit SPP</span>
                               </button>
                             </td>
-                          );
-                        })}
-                        <td className="px-4 py-3 text-right">
-                          <button
-                            type="button"
-                            onClick={() => openPaymentEditor(student)}
-                            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition hover:border-teal-600 hover:text-teal-700"
-                          >
-                            <Edit3 className="h-3.5 w-3.5" />
-                            <span>Edit SPP</span>
-                          </button>
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
-
-            {/* Pagination Footer */}
-            {students.length > PAGE_SIZE && (
-              <div className="flex items-center justify-between border-t border-slate-200 bg-slate-50 px-4 py-3 text-xs text-slate-600">
-                <span>
-                  Menampilkan {(page - 1) * PAGE_SIZE + 1}–
-                  {Math.min(page * PAGE_SIZE, students.length)} dari {students.length} santri
-                </span>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    disabled={page <= 1}
-                    onClick={() => setPage((p) => Math.max(1, p - 1))}
-                    className="rounded-md border border-slate-200 bg-white px-2.5 py-1 font-medium disabled:opacity-40"
-                  >
-                    Sebelumnya
-                  </button>
-                  <span className="font-mono tabular-nums">
-                    {page}/{totalPages}
-                  </span>
-                  <button
-                    type="button"
-                    disabled={page >= totalPages}
-                    onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                    className="rounded-md border border-slate-200 bg-white px-2.5 py-1 font-medium disabled:opacity-40"
-                  >
-                    Berikutnya
-                  </button>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
                 </div>
-              </div>
+
+                {/* Pagination Footer */}
+                {students.length > PAGE_SIZE && (
+                  <div className="flex items-center justify-between border-t border-slate-200 bg-slate-50 px-4 py-3 text-xs text-slate-600">
+                    <span>
+                      Menampilkan {(page - 1) * PAGE_SIZE + 1}–
+                      {Math.min(page * PAGE_SIZE, students.length)} dari {students.length} santri
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={page <= 1}
+                        onClick={() => setPage((p) => Math.max(1, p - 1))}
+                        className="rounded-md border border-slate-200 bg-white px-2.5 py-1 font-medium disabled:opacity-40"
+                      >
+                        Sebelumnya
+                      </button>
+                      <span className="font-mono tabular-nums">
+                        {page}/{totalPages}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={page >= totalPages}
+                        onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                        className="rounded-md border border-slate-200 bg-white px-2.5 py-1 font-medium disabled:opacity-40"
+                      >
+                        Berikutnya
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </>
             )}
           </div>
         </section>
@@ -1003,7 +1056,20 @@ export function AdminDashboard({
         />
       )}
 
-      {/* TAB 3: UI CUSTOMIZATION */}
+      {/* TAB 3: PORTAL SANTRI MANAGEMENT */}
+      {activeTab === 'portal' && (
+        <AdminPortalTab
+          token={token}
+          students={students}
+          config={config}
+          isCloudAdmin={isCloudAdmin}
+          onConfigUpdated={onConfigUpdated}
+          onNotice={(nextNotice) => setNotice(nextNotice)}
+          onAuthExpired={onLogout}
+        />
+      )}
+
+      {/* TAB 4: UI CUSTOMIZATION */}
       {activeTab === 'appearance' && (
         <section className="mt-6">
           <form onSubmit={handleSaveConfig} className="space-y-6">

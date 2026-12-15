@@ -118,6 +118,7 @@ export function parseMatrixToRecords(matrix: string[][]): ParsedSheetData {
   const idxNis = colIndices['NIS'] ?? 35;
   const idxSudahHer = colIndices['SUDAH HER'] ?? 37;
   const idxHerNaikKelas = colIndices['HER NAIK KELAS'] ?? 38;
+  const idxSiCashless = colIndices['SICASHLESS'] ?? 41;
   const idxSaldoCashless = colIndices['SALDO CASHLESS'] ?? 42;
 
   const students: SantriRecord[] = [];
@@ -166,6 +167,7 @@ export function parseMatrixToRecords(matrix: string[][]): ParsedSheetData {
       herKelas: getCell(row, idxHerKelas),
       herNaikKelas: getCell(row, idxHerNaikKelas),
       linkFoto: getCell(row, idxLinkFoto),
+      siCashless: getCell(row, idxSiCashless),
       saldoCashless: getCell(row, idxSaldoCashless),
       nis: getCell(row, idxNis),
       nisn: getCell(row, idxNisn),

@@ -17,11 +17,52 @@ import {
   type ButtonLayoutMode,
   type HerBoardingPassSettings,
   type MonthlyPayments,
+  type PortalMenuKey,
+  type PortalMenuVisibility,
   type QuickActionItem,
   type SantriRecord,
   type WalsanSantriResult,
 } from '../types/adm.ts';
 import { DEFAULT_BOARDING_PASS_SETTINGS } from './herBoardingPass.ts';
+
+export const DEFAULT_PORTAL_MENU_VISIBILITY: PortalMenuVisibility = {
+  pembelajaran: true,
+  tahfidz: true,
+  tahsin: true,
+  keuangan: true,
+  boarding: true,
+  prestasi: true,
+  agenda: true,
+  perizinan: true,
+  tanya: true,
+  akun: true,
+};
+
+const PORTAL_MENU_KEYS: PortalMenuKey[] = [
+  'pembelajaran',
+  'tahfidz',
+  'tahsin',
+  'keuangan',
+  'boarding',
+  'prestasi',
+  'agenda',
+  'perizinan',
+  'tanya',
+  'akun',
+];
+
+function parseMenuVisibility(raw: unknown): PortalMenuVisibility {
+  const next: PortalMenuVisibility = { ...DEFAULT_PORTAL_MENU_VISIBILITY };
+  if (raw && typeof raw === 'object') {
+    const obj = raw as Record<string, unknown>;
+    for (const key of PORTAL_MENU_KEYS) {
+      if (typeof obj[key] === 'boolean') {
+        next[key] = obj[key] as boolean;
+      }
+    }
+  }
+  return next;
+}
 
 export interface CloudStudentOverride {
   bsi: string;
@@ -114,6 +155,7 @@ function sanitizeAppConfigForFirestore(config: AppConfig, uid: string) {
     contactWhatsapp: cleanWhatsapp.length >= 8 ? cleanWhatsapp : '6281532920683',
     quickActions: cleanQuickActions,
     showWalsanBoardingPass: config.showWalsanBoardingPass !== false,
+    menuVisibility: parseMenuVisibility(config.menuVisibility),
     updatedBy: uid,
     updatedAt: serverTimestamp(),
   };
@@ -184,6 +226,7 @@ function parseAppConfigDoc(raw: Record<string, unknown>): AppConfig {
       : [],
     showWalsanBoardingPass:
       typeof raw.showWalsanBoardingPass === 'boolean' ? raw.showWalsanBoardingPass : true,
+    menuVisibility: parseMenuVisibility(raw.menuVisibility),
     updatedAt: timestampToIso(raw.updatedAt),
   };
 }

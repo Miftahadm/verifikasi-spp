@@ -6,13 +6,26 @@ import {
   signOut,
   type UserCredential,
 } from 'firebase/auth';
-import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
+import { doc, getDocFromServer, getFirestore, initializeFirestore, type Firestore } from 'firebase/firestore';
 import firebaseConfig from '../firebase-applet-config.json';
 
 const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
 
-// CRITICAL: Always pass firebaseConfig.firestoreDatabaseId explicitly
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+// CRITICAL: Always pass firebaseConfig.firestoreDatabaseId explicitly.
+// experimentalAutoDetectLongPolling prevents WebChannel [code=unavailable] errors in proxied/iframe environments.
+function initDb(): Firestore {
+  try {
+    return initializeFirestore(
+      app,
+      { experimentalAutoDetectLongPolling: true },
+      firebaseConfig.firestoreDatabaseId
+    );
+  } catch {
+    return getFirestore(app, firebaseConfig.firestoreDatabaseId);
+  }
+}
+
+export const db = initDb();
 export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });

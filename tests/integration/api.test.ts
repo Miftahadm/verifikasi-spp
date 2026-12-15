@@ -50,6 +50,7 @@ describe('adm 2027 API Integration Tests (Walsan & Admin)', () => {
     expect(foundRes.body.student.bsi).toBe('00220111120');
     expect(foundRes.body.student.jumlahNunggak).toBe('0');
     expect(foundRes.body.student.sppSudahDibayarkanKet).toBe('Juli (6) - Desember');
+    expect(foundRes.body.student.siCashless).toBe('01100984');
     expect(foundRes.body.student).not.toHaveProperty('wa');
 
     const writeBlockRes = await request(app)
@@ -131,7 +132,7 @@ describe('adm 2027 API Integration Tests (Walsan & Admin)', () => {
     expect(walsanVerify.body.student.payments.JAN).toBe('2027.01.15');
     expect(walsanVerify.body.student.payments.FEB).toBe('2027.02.14');
 
-    // Update UI config + Look toggle and verify public config endpoint reflects update
+    // Update UI config + Look toggle + menuVisibility and verify public config endpoint reflects update
     const cfgPut = await request(app)
       .put('/api/admin/config')
       .set('Authorization', `Bearer ${adminToken}`)
@@ -139,15 +140,24 @@ describe('adm 2027 API Integration Tests (Walsan & Admin)', () => {
         appName: 'adm 2027 Custom',
         buttonLayout: 'grid-cards',
         showWalsanBoardingPass: false,
+        menuVisibility: {
+          tahsin: false,
+          perizinan: false,
+        },
       });
     expect(cfgPut.status).toBe(200);
     expect(cfgPut.body.config.appName).toBe('adm 2027 Custom');
     expect(cfgPut.body.config.buttonLayout).toBe('grid-cards');
     expect(cfgPut.body.config.showWalsanBoardingPass).toBe(false);
+    expect(cfgPut.body.config.menuVisibility.tahsin).toBe(false);
+    expect(cfgPut.body.config.menuVisibility.tahfidz).toBe(true);
 
     const cfgPublic = await request(app).get('/api/config');
     expect(cfgPublic.body.appName).toBe('adm 2027 Custom');
     expect(cfgPublic.body.showWalsanBoardingPass).toBe(false);
+    expect(cfgPublic.body.menuVisibility.tahsin).toBe(false);
+    expect(cfgPublic.body.menuVisibility.perizinan).toBe(false);
+    expect(cfgPublic.body.menuVisibility.pembelajaran).toBe(true);
   });
 
   it('blocks unauthenticated HER writes and allows authenticated Admin to update HER Semester fields', async () => {
@@ -176,5 +186,78 @@ describe('adm 2027 API Integration Tests (Walsan & Admin)', () => {
     expect(walsanHerVerify.body.student.sudahHer).toBe('Sudah HER');
     expect(walsanHerVerify.body.student.herKelas).toBe('4,020,000');
     expect(walsanHerVerify.body.student.herNaikKelas).toBe('Sudah');
+  });
+
+  it('provides read-only Portal Santri data on BSI lookup and allows authenticated Admin updates', async () => {
+    const publicContentRes = await request(app).get('/api/portal/content');
+    expect(publicContentRes.status).toBe(200);
+    expect(publicContentRes.body.welcomeHeadline).toBeTruthy();
+
+    const walsanPortalRes = await request(app).get('/api/walsan/portal?bsi=00220111120');
+    expect(walsanPortalRes.status).toBe(200);
+    expect(walsanPortalRes.body.profile.bsi).toBe('00220111120');
+    expect(walsanPortalRes.body.profile.juzStatuses).toHaveLength(30);
+    expect(Array.isArray(walsanPortalRes.body.content.announcements)).toBe(true);
+
+    const walsanPortalWriteBlock = await request(app)
+      .post('/api/walsan/portal')
+      .send({ bsi: '00220111120' });
+    expect(walsanPortalWriteBlock.status).toBe(403);
+
+    const unauthPortalPut = await request(app)
+      .put('/api/admin/portal/content')
+      .send({ welcomeHeadline: 'Unauthorized' });
+    expect(unauthPortalPut.status).toBe(401);
+
+    const updateContentRes = await request(app)
+      .put('/api/admin/portal/content')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        welcomeHeadline: 'Ahlan Wa Sahlan — Semester Genap 2027',
+      });
+    expect(updateContentRes.status).toBe(200);
+    expect(updateContentRes.body.content.welcomeHeadline).toBe(
+      'Ahlan Wa Sahlan — Semester Genap 2027'
+    );
+
+    const customJuz = Array.from({ length: 30 }, (_, idx) => ({
+      juz: idx + 1,
+      status: idx === 0 ? ('tasmi' as const) : idx < 7 ? ('full' as const) : ('empty' as const),
+    }));
+
+    const updateStudentPortalRes = await request(app)
+      .put('/api/admin/portal/student/00220111120')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        tahfidzPercent: 25,
+        tahfidzJuzCompleted: 7,
+        juzStatuses: customJuz,
+        setoranHistory: [
+          {
+            id: 'st-test-1',
+            date: '15 Des 2026',
+            type: "Tasmi'",
+            surahRange: 'Juz 30 Lengkap',
+            ayatCount: 564,
+            score: 'Mumtaz (98)',
+            note: 'Selesai tasmi',
+          },
+        ],
+      });
+    expect(updateStudentPortalRes.status).toBe(200);
+    expect(updateStudentPortalRes.body.profile.tahfidzPercent).toBe(25);
+    expect(updateStudentPortalRes.body.profile.tahfidzJuzCompleted).toBe(7);
+    expect(updateStudentPortalRes.body.profile.juzStatuses[0].status).toBe('tasmi');
+    expect(updateStudentPortalRes.body.profile.setoranHistory[0].surahRange).toBe('Juz 30 Lengkap');
+
+    const verifyPortalAfter = await request(app).get('/api/walsan/portal?bsi=00220111120');
+    expect(verifyPortalAfter.status).toBe(200);
+    expect(verifyPortalAfter.body.content.welcomeHeadline).toBe(
+      'Ahlan Wa Sahlan — Semester Genap 2027'
+    );
+    expect(verifyPortalAfter.body.profile.tahfidzPercent).toBe(25);
+    expect(verifyPortalAfter.body.profile.tahfidzJuzCompleted).toBe(7);
+    expect(verifyPortalAfter.body.profile.juzStatuses[0].status).toBe('tasmi');
+    expect(verifyPortalAfter.body.profile.setoranHistory[0].score).toBe('Mumtaz (98)');
   });
 });

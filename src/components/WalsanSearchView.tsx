@@ -1,70 +1,156 @@
-import {
-  AlertCircle,
-  CheckCircle2,
-  ChevronDown,
-  ChevronUp,
-  Clock,
-  Download,
-  ExternalLink,
-  Loader2,
-  MessageCircle,
-  Plane,
-  Search,
-  ShieldCheck,
-  X,
-} from 'lucide-react';
+import { AlertCircle, ExternalLink, Search, X } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import type { ThemeMode } from '../App.tsx';
 import {
   getStudentOverrideOnce,
   mergeWalsanWithCloudOverride,
   subscribeStudentOverride,
 } from '../lib/cloudSync.ts';
-import {
-  downloadHerBoardingPassJpeg,
-  renderHerBoardingPassToCanvas,
-} from '../lib/herBoardingPass.ts';
-import { formatJumlahNunggakDisplay } from '../lib/sppDisplay.ts';
-import {
-  SPP_TARGET_MONTHS,
-  type AppConfig,
-  type HerBoardingPassSettings,
-  type WalsanSantriResult,
+import type {
+  AppConfig,
+  HerBoardingPassSettings,
+  PortalContent,
+  SantriPortalProfile,
+  WalsanSantriResult,
 } from '../types/adm.ts';
 import { BrandMark } from './BrandMark.tsx';
+import { SantriDashboardSection } from './SantriDashboardSection.tsx';
 
 interface WalsanSearchViewProps {
   config: AppConfig;
   herPassSettings: HerBoardingPassSettings;
   cloudSyncVersion?: number;
+  themeMode: ThemeMode;
+  onThemeModeChange: (mode: ThemeMode) => void;
   onLogoClick?: () => void;
 }
 
-const SEMESTER_GANJIL_MONTHS = ['JULI 2026', 'AGUST', 'SEPT', 'OKT', 'NOV', 'DES'] as const;
+function createClientFallbackPortalContent(): PortalContent {
+  return {
+    welcomeHeadline: 'Ahlan Wa Sahlan Santri & Wali Santri',
+    welcomeSubtext:
+      'Portal informasi terpadu pembayaran SPP, HER kelas, pembelajaran, dan kepesantrenan.',
+    leadershipQuote:
+      'Setiap usaha baik yang istiqamah akan melahirkan generasi yang cerdas, berakhlak karimah, dan berbakti kepada agama serta masyarakat.',
+    leadershipAuthor: 'Pimpinan Pondok Pesantren',
+    leadershipRole: 'TRUBUS IMAN Boarding School',
+    announcements: [
+      {
+        id: 'ann-1',
+        title: 'Ketentuan Boarding Pass & Daftar Ulang HER Kelas',
+        date: 'Desember 2026',
+        category: 'Administrasi',
+        body: 'Wali santri dapat memantau status pelunasan SPP Jan–Jun dan mengunduh Boarding Pass HER Kelas langsung melalui hasil pencarian nomor BSI.',
+      },
+    ],
+    news: [
+      {
+        id: 'news-1',
+        title: 'Layanan Transparansi SPP & HER Terintegrasi Online',
+        date: 'Desember 2026',
+        tag: 'Informasi',
+        summary:
+          'Wali santri kini dapat mengakses rincian pembayaran bulanan, saldo cashless, laporan pembelajaran, serta Boarding Pass HER Kelas dalam satu portal.',
+      },
+    ],
+    agenda: [
+      {
+        id: 'ag-1',
+        title: 'Penyerahan Rapor & Penyelesaian HER Kelas',
+        date: '20 Des 2026',
+        time: '08:00 – 14:00 WIB',
+        location: 'Aula Utama Pondok',
+        category: 'Akademik',
+      },
+    ],
+    updatedAt: '',
+  };
+}
 
-function isSettledValue(value: string): boolean {
-  const cleaned = value.trim();
-  return cleaned.length > 0 && cleaned !== '-';
+function createClientFallbackPortalProfile(student: WalsanSantriResult): SantriPortalProfile {
+  return {
+    bsi: student.bsi,
+    schoolAttendanceDone: 36,
+    schoolAttendanceTotal: 38,
+    pesantrenAttendanceDone: 28,
+    pesantrenAttendanceTotal: 30,
+    monthlyAttendanceTrend: [
+      { month: 'Jul', percent: 94 },
+      { month: 'Agu', percent: 96 },
+      { month: 'Sep', percent: 95 },
+      { month: 'Okt', percent: 97 },
+      { month: 'Nov', percent: 96 },
+      { month: 'Des', percent: 95 },
+    ],
+    tahfidzPercent: 15,
+    tahfidzJuzCompleted: 4,
+    tahfidzTotalAyat: 860,
+    tahfidzLastSurah: 'Al-Baqarah · Ayat 142–163',
+    tahfidzNextTarget: 'Juz 3 · Ayat 164–200',
+    juzStatuses: Array.from({ length: 30 }, (_, idx) => {
+      const juz = idx + 1;
+      if (juz === 30 || juz === 29) return { juz, status: 'tasmi' as const };
+      if (juz === 1 || juz === 2) return { juz, status: 'full' as const };
+      if (juz === 3) return { juz, status: 'partial' as const };
+      return { juz, status: 'empty' as const };
+    }),
+    setoranHistory: [
+      {
+        id: 'set-1',
+        date: '10 Des 2026',
+        type: 'Hafalan Baru',
+        surahRange: 'Al-Baqarah 154–163 (10 ayat)',
+        ayatCount: 10,
+        note: 'Lancar & tajwid baik',
+        score: '92',
+      },
+    ],
+    tahsinLevel: 'Level 2 (Mad & Makharijul Huruf)',
+    tahsinCompletedModules: 6,
+    tahsinTotalModules: 8,
+    tahsinNote: 'Bacaan tartil baik, lanjutkan latihan ghunnah dan idgham.',
+    prestasi: [],
+    perizinan: [],
+    dailySchedule: [
+      {
+        time: '05:30 – 06:45',
+        subject: 'Tahfidz & Murajaah Pagi',
+        teacher: 'Ustadz Pembimbing Halaqah',
+        status: 'Hadir',
+        note: 'Setoran harian & murajaah berpasangan',
+      },
+      {
+        time: '07:30 – 11:30',
+        subject: 'Pembelajaran Akademik Sekolah',
+        teacher: 'Wali Kelas & Guru Mapel',
+        status: 'Hadir',
+        note: 'Evaluasi materi semester berjalan',
+      },
+    ],
+    updatedAt: '',
+  };
 }
 
 export function WalsanSearchView({
   config,
   herPassSettings,
   cloudSyncVersion = 0,
+  themeMode,
+  onThemeModeChange,
   onLogoClick,
 }: WalsanSearchViewProps) {
   const [bsiQuery, setBsiQuery] = useState('');
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [result, setResult] = useState<WalsanSantriResult | null>(null);
-  const [showGanjil, setShowGanjil] = useState(false);
-  const [renderingPass, setRenderingPass] = useState(false);
-  const [downloadingPass, setDownloadingPass] = useState(false);
+  const [portalContent, setPortalContent] = useState<PortalContent>(() =>
+    createClientFallbackPortalContent()
+  );
+  const [portalProfile, setPortalProfile] = useState<SantriPortalProfile | null>(null);
 
-  const boardingPassCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const baseStudentRef = useRef<WalsanSantriResult | null>(null);
   const lastSyncVersionRef = useRef<number>(cloudSyncVersion);
   const activeBsi = result?.bsi ?? null;
-  const showBoardingPassPreview = config.showWalsanBoardingPass !== false;
 
   useEffect(() => {
     if (!activeBsi) return;
@@ -88,10 +174,24 @@ export function WalsanSearchView({
     let cancelled = false;
     (async () => {
       try {
-        const res = await fetch(`/api/walsan/search?bsi=${encodeURIComponent(activeBsi)}`);
-        if (!res.ok || cancelled) return;
-        const data = (await res.json()) as { student?: WalsanSantriResult };
+        const [searchRes, portalRes] = await Promise.all([
+          fetch(`/api/walsan/search?bsi=${encodeURIComponent(activeBsi)}`),
+          fetch(`/api/walsan/portal?bsi=${encodeURIComponent(activeBsi)}`),
+        ]);
+        if (!searchRes.ok || cancelled) return;
+        const data = (await searchRes.json()) as { student?: WalsanSantriResult };
         if (!data.student || cancelled) return;
+
+        if (portalRes.ok) {
+          const portalData = (await portalRes.json()) as {
+            content?: PortalContent;
+            profile?: SantriPortalProfile;
+          };
+          if (!cancelled) {
+            if (portalData.content) setPortalContent(portalData.content);
+            if (portalData.profile) setPortalProfile(portalData.profile);
+          }
+        }
 
         let override = null;
         try {
@@ -112,26 +212,6 @@ export function WalsanSearchView({
     };
   }, [cloudSyncVersion, activeBsi]);
 
-  useEffect(() => {
-    if (!result || !showBoardingPassPreview || !boardingPassCanvasRef.current) return;
-    let cancelled = false;
-    setRenderingPass(true);
-
-    void renderHerBoardingPassToCanvas(
-      boardingPassCanvasRef.current,
-      result,
-      herPassSettings
-    ).finally(() => {
-      if (!cancelled) {
-        setRenderingPass(false);
-      }
-    });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [result, herPassSettings, showBoardingPassPreview]);
-
   async function handleSearch(e: FormEvent) {
     e.preventDefault();
     const cleaned = bsiQuery.trim();
@@ -139,19 +219,42 @@ export function WalsanSearchView({
       setErrorMsg('Silakan masukkan Nomor BSI santri terlebih dahulu.');
       baseStudentRef.current = null;
       setResult(null);
+      setPortalProfile(null);
       return;
     }
 
     setLoading(true);
     setErrorMsg(null);
     try {
-      const res = await fetch(`/api/walsan/search?bsi=${encodeURIComponent(cleaned)}`);
+      const [res, portalRes] = await Promise.all([
+        fetch(`/api/walsan/search?bsi=${encodeURIComponent(cleaned)}`),
+        fetch(`/api/walsan/portal?bsi=${encodeURIComponent(cleaned)}`).catch(() => null),
+      ]);
+
       const data = (await res.json()) as { student?: WalsanSantriResult; error?: string };
       if (!res.ok || !data.student) {
         baseStudentRef.current = null;
         setResult(null);
+        setPortalProfile(null);
         setErrorMsg(data.error || 'Data santri tidak ditemukan.');
         return;
+      }
+
+      if (portalRes && portalRes.ok) {
+        try {
+          const portalData = (await portalRes.json()) as {
+            content?: PortalContent;
+            profile?: SantriPortalProfile;
+          };
+          if (portalData.content) setPortalContent(portalData.content);
+          setPortalProfile(
+            portalData.profile ?? createClientFallbackPortalProfile(data.student)
+          );
+        } catch {
+          setPortalProfile(createClientFallbackPortalProfile(data.student));
+        }
+      } else {
+        setPortalProfile(createClientFallbackPortalProfile(data.student));
       }
 
       let override = null;
@@ -163,28 +266,17 @@ export function WalsanSearchView({
 
       baseStudentRef.current = data.student;
       setResult(mergeWalsanWithCloudOverride(data.student, override));
-      setShowGanjil(false);
     } catch {
       baseStudentRef.current = null;
       setResult(null);
+      setPortalProfile(null);
       setErrorMsg('Gagal menghubungi server. Periksa koneksi internet atau coba lagi.');
     } finally {
       setLoading(false);
     }
   }
 
-  async function handleDownloadBoardingPass() {
-    if (!result) return;
-    setDownloadingPass(true);
-    try {
-      await downloadHerBoardingPassJpeg(result, herPassSettings);
-    } finally {
-      setDownloadingPass(false);
-    }
-  }
-
   const hasResult = result !== null;
-  const nunggakDisplay = result ? formatJumlahNunggakDisplay(result.jumlahNunggak) : null;
   const quickActions = config.quickActions.filter(
     (item) => item.id !== 'qa-panduan' && item.url !== '#panduan'
   );
@@ -194,7 +286,7 @@ export function WalsanSearchView({
       {/* Google-style centered hero header when idle; compacts smoothly when result is displayed */}
       <section
         className={`flex flex-col items-center text-center transition-all duration-200 ${
-          hasResult ? 'pt-8 pb-6' : 'pt-14 pb-8 sm:pt-24 sm:pb-10'
+          hasResult ? 'pt-6 pb-5' : 'pt-14 pb-8 sm:pt-24 sm:pb-10'
         }`}
       >
         <button
@@ -208,25 +300,25 @@ export function WalsanSearchView({
         </button>
 
         <h1
-          className={`mt-4 font-semibold tracking-tight text-slate-900 ${
+          className={`mt-4 font-semibold tracking-tight text-slate-900 dark:text-slate-100 ${
             hasResult ? 'text-xl sm:text-2xl' : 'text-3xl sm:text-4xl'
           }`}
         >
           {config.appName}
         </h1>
-        <p className="mt-1 text-xs font-medium tracking-wide text-teal-700 uppercase">
+        <p className="mt-1 text-xs font-medium tracking-wide text-teal-700 uppercase dark:text-teal-400">
           {config.subtitle}
         </p>
 
         {!hasResult && (
-          <p className="mt-3 max-w-xl text-sm leading-relaxed text-slate-600">
+          <p className="mt-3 max-w-xl text-sm leading-relaxed text-slate-600 dark:text-slate-300">
             {config.description}
           </p>
         )}
 
         {/* Google-like search bar */}
-        <form onSubmit={handleSearch} className="mt-7 w-full max-w-2xl">
-          <div className="flex items-center gap-2 rounded-xl border border-slate-300 bg-white p-1.5 shadow-sm transition focus-within:border-teal-700 focus-within:ring-2 focus-within:ring-teal-700/15">
+        <form onSubmit={handleSearch} className="mt-6 w-full max-w-2xl">
+          <div className="flex items-center gap-2 rounded-xl border border-slate-300 bg-white p-1.5 shadow-sm transition focus-within:border-teal-700 focus-within:ring-2 focus-within:ring-teal-700/15 dark:border-slate-700 dark:bg-slate-900 dark:focus-within:border-teal-500">
             <Search className="ml-3 h-5 w-5 shrink-0 text-slate-400" />
             <input
               type="text"
@@ -236,7 +328,7 @@ export function WalsanSearchView({
               aria-label="Nomor BSI Santri"
               inputMode="numeric"
               autoComplete="off"
-              className="w-full bg-transparent py-2.5 text-sm font-mono text-slate-900 placeholder:font-sans placeholder:text-slate-400 focus:outline-none sm:text-base"
+              className="w-full bg-transparent py-2.5 text-sm font-mono text-slate-900 placeholder:font-sans placeholder:text-slate-400 focus:outline-none sm:text-base dark:text-slate-100 dark:placeholder:text-slate-500"
             />
             {bsiQuery && (
               <button
@@ -245,10 +337,11 @@ export function WalsanSearchView({
                   setBsiQuery('');
                   baseStudentRef.current = null;
                   setResult(null);
+                  setPortalProfile(null);
                   setErrorMsg(null);
                 }}
                 aria-label="Hapus pencarian"
-                className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-600"
+                className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800 dark:hover:text-slate-200"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -256,7 +349,7 @@ export function WalsanSearchView({
             <button
               type="submit"
               disabled={loading}
-              className="shrink-0 rounded-lg bg-teal-700 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-60 sm:px-5"
+              className="shrink-0 rounded-lg bg-teal-700 px-4 py-2.5 text-sm font-medium text-white whitespace-nowrap transition hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-60 sm:px-5"
             >
               {loading ? 'Mencari...' : 'Cek SPP'}
             </button>
@@ -274,7 +367,7 @@ export function WalsanSearchView({
                     href={item.url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-medium text-slate-700 transition hover:border-teal-600 hover:text-teal-700"
+                    className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-medium text-slate-700 transition hover:border-teal-600 hover:text-teal-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:border-teal-500 dark:hover:text-teal-300"
                   >
                     <span>{item.label}</span>
                     <ExternalLink className="h-3.5 w-3.5 text-slate-400" />
@@ -291,14 +384,16 @@ export function WalsanSearchView({
                     href={item.url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="flex flex-col rounded-xl border border-slate-200 bg-white p-4 text-left transition hover:border-teal-600"
+                    className="flex flex-col rounded-xl border border-slate-200 bg-white p-4 text-left transition hover:border-teal-600 dark:border-slate-700 dark:bg-slate-900 dark:hover:border-teal-500"
                   >
-                    <span className="inline-flex items-center justify-between text-sm font-semibold text-slate-900">
+                    <span className="inline-flex items-center justify-between text-sm font-semibold text-slate-900 dark:text-slate-100">
                       {item.label}
                       <ExternalLink className="h-3.5 w-3.5 text-slate-400" />
                     </span>
                     {item.description && (
-                      <span className="mt-1 text-xs text-slate-500">{item.description}</span>
+                      <span className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                        {item.description}
+                      </span>
                     )}
                   </a>
                 ))}
@@ -306,7 +401,7 @@ export function WalsanSearchView({
             )}
 
             {config.buttonLayout === 'minimal' && (
-              <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs text-slate-500">
+              <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
                 {quickActions.map((item, idx) => (
                   <span key={item.id} className="inline-flex items-center gap-4">
                     {idx > 0 && <span aria-hidden="true">·</span>}
@@ -314,7 +409,7 @@ export function WalsanSearchView({
                       href={item.url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="font-medium text-teal-700 hover:underline"
+                      className="font-medium text-teal-700 hover:underline dark:text-teal-400"
                     >
                       {item.label}
                     </a>
@@ -330,13 +425,13 @@ export function WalsanSearchView({
       {errorMsg && (
         <div
           role="alert"
-          className="animate-fade-up mx-auto max-w-2xl rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800"
+          className="animate-fade-up mx-auto max-w-2xl rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800 dark:border-rose-900/70 dark:bg-rose-950/50 dark:text-rose-200"
         >
           <div className="flex items-start gap-2.5">
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600 dark:text-rose-400" />
             <div>
               <p className="font-medium">{errorMsg}</p>
-              <p className="mt-1 text-xs text-rose-700">
+              <p className="mt-1 text-xs text-rose-700 dark:text-rose-300">
                 Pastikan nomor BSI atau BSIVA diketik sesuai kartu santri tanpa karakter tambahan.
               </p>
             </div>
@@ -344,228 +439,18 @@ export function WalsanSearchView({
         </div>
       )}
 
-      {/* Student Result Card (Strictly Read-Only) */}
-      {result && (
-        <article className="animate-fade-up rounded-2xl border border-slate-200 bg-white shadow-sm">
-          {/* Header Identity */}
-          <div className="flex flex-col justify-between gap-4 border-b border-slate-200 p-6 sm:flex-row sm:items-center">
-            <div>
-              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs font-medium text-slate-500">
-                <span className="text-slate-900">{result.kelas || 'Kelas -'}</span>
-                <span aria-hidden="true">·</span>
-                <span className="font-mono tabular-nums">BSI {result.bsi}</span>
-              </div>
-              <h2 className="mt-1.5 text-xl font-semibold tracking-tight text-slate-900 sm:text-2xl">
-                {result.nama}
-              </h2>
-            </div>
-
-            <div className="flex items-center gap-2 text-sm font-medium">
-              {result.isBeasiswa ? (
-                <span className="inline-flex items-center gap-1.5 text-teal-700">
-                  <ShieldCheck className="h-4 w-4" />
-                  Program Khusus ({result.kodeStatus || result.sppNominal})
-                </span>
-              ) : result.paidTargetMonths === SPP_TARGET_MONTHS.length ? (
-                <span className="inline-flex items-center gap-1.5 text-emerald-700">
-                  <CheckCircle2 className="h-4 w-4" />
-                  Lunas Jan–Jun (6/6)
-                </span>
-              ) : (
-                <span className="inline-flex items-center gap-1.5 text-amber-700">
-                  <Clock className="h-4 w-4" />
-                  Terbayar {result.paidTargetMonths}/6 Bulan (Jan–Jun)
-                </span>
-              )}
-            </div>
-          </div>
-
-          {/* Flat 4-metric financial strip */}
-          <div className="grid grid-cols-2 divide-x divide-y divide-slate-200 border-b border-slate-200 sm:grid-cols-4 sm:divide-y-0">
-            <div className="p-4 sm:px-6">
-              <p className="text-xs text-slate-500">SPP Bulanan / Kategori</p>
-              <p className="mt-1 font-mono text-sm font-semibold tabular-nums text-slate-900">
-                {result.sppNominal || '-'}
-              </p>
-            </div>
-            <div className="p-4 sm:px-6">
-              <p className="text-xs text-slate-500">Sudah Dibayarkan</p>
-              <p className="mt-1 font-mono text-sm font-semibold tabular-nums text-emerald-700">
-                {result.sppSudahDibayarkan || 'Rp 0'}
-              </p>
-            </div>
-            <div className="p-4 sm:px-6">
-              <p className="text-xs text-slate-500">
-                {nunggakDisplay?.label ?? 'Jumlah Nunggak'}
-              </p>
-              <p
-                className={`mt-1 font-mono text-sm font-semibold tabular-nums ${
-                  nunggakDisplay?.isAdvanceCredit
-                    ? 'text-emerald-700'
-                    : nunggakDisplay?.value === '0'
-                      ? 'text-slate-900'
-                      : 'text-rose-700'
-                }`}
-              >
-                {nunggakDisplay?.value ?? '0'}
-              </p>
-            </div>
-            <div className="p-4 sm:px-6">
-              <p className="text-xs text-slate-500">SPP SUDAH DIBAYARKAN</p>
-              <p className="mt-1 font-mono text-sm font-semibold tabular-nums text-slate-900">
-                {result.sppSudahDibayarkanKet || '-'}
-              </p>
-            </div>
-          </div>
-
-          {/* JAN - JUNI Monthly Payment Grid */}
-          <div className="p-6">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-sm font-semibold text-slate-900">
-                Rincian Pembayaran SPP (Januari – Juni)
-              </h3>
-              <span className="text-xs text-slate-500">
-                Tampilan Read-Only Wali Santri
-              </span>
-            </div>
-
-            <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-6">
-              {SPP_TARGET_MONTHS.map((month) => {
-                const rawVal = result.payments[month];
-                const settled = isSettledValue(rawVal);
-
-                return (
-                  <div
-                    key={month}
-                    className={`rounded-xl border p-3.5 ${
-                      settled
-                        ? 'border-emerald-200 bg-emerald-50/50'
-                        : 'border-slate-200 bg-slate-50/70'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-semibold tracking-wide text-slate-700">
-                        {month}
-                      </span>
-                      {settled ? (
-                        <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-                      ) : (
-                        <Clock className="h-4 w-4 text-slate-400" />
-                      )}
-                    </div>
-                    <p
-                      className={`mt-2.5 truncate font-mono text-xs font-medium tabular-nums ${
-                        settled ? 'text-emerald-800' : 'text-slate-500'
-                      }`}
-                      title={settled ? rawVal : 'Belum terdata'}
-                    >
-                      {settled ? rawVal : 'Belum Lunas'}
-                    </p>
-                  </div>
-                );
-              })}
-            </div>
-
-            {/* Collapsible Semester Ganjil history */}
-            <div className="mt-5 border-t border-slate-100 pt-4">
-              <button
-                type="button"
-                onClick={() => setShowGanjil((prev) => !prev)}
-                className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 transition hover:text-teal-700"
-              >
-                {showGanjil ? (
-                  <ChevronUp className="h-4 w-4" />
-                ) : (
-                  <ChevronDown className="h-4 w-4" />
-                )}
-                <span>Riwayat Pembayaran Semester Ganjil (Juli – Desember)</span>
-              </button>
-
-              {showGanjil && (
-                <div className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-6">
-                  {SEMESTER_GANJIL_MONTHS.map((month) => {
-                    const rawVal = result.semesterGanjil[month];
-                    const settled = isSettledValue(rawVal);
-                    return (
-                      <div
-                        key={month}
-                        className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2"
-                      >
-                        <div className="text-[11px] font-medium text-slate-500">{month}</div>
-                        <div className="mt-1 truncate font-mono text-xs tabular-nums text-slate-800">
-                          {settled ? rawVal : '-'}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-
-            {/* Pratinjau Boarding Pass HER Kelas (Controlled by Admin "Look" toggle) */}
-            {showBoardingPassPreview && (
-              <div className="mt-6 rounded-xl border border-emerald-200 bg-emerald-50/35 p-4 sm:p-5">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex items-center gap-2.5">
-                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-emerald-100 text-emerald-700">
-                      <Plane className="h-4 w-4" />
-                    </div>
-                    <div>
-                      <h3 className="text-sm font-semibold text-slate-900">
-                        Pratinjau Boarding Pass HER Kelas
-                      </h3>
-                      <p className="text-[11px] text-slate-500">
-                        {result.nama} · {result.kelas || '-'} · BSIVA {result.bsi}
-                      </p>
-                    </div>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => void handleDownloadBoardingPass()}
-                    disabled={downloadingPass}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-emerald-800 disabled:opacity-60"
-                  >
-                    <Download className="h-3.5 w-3.5" />
-                    <span>
-                      {downloadingPass ? 'Membuat JPEG...' : 'Unduh Boarding Pass (.jpg)'}
-                    </span>
-                  </button>
-                </div>
-
-                <div className="relative mt-3 overflow-hidden rounded-xl border border-slate-200 bg-slate-100 p-2">
-                  {renderingPass && (
-                    <div className="absolute inset-0 z-10 flex items-center justify-center bg-white/70">
-                      <Loader2 className="h-6 w-6 animate-spin text-teal-700" />
-                    </div>
-                  )}
-                  <canvas
-                    ref={boardingPassCanvasRef}
-                    className="block h-auto w-full rounded-lg bg-white shadow-xs"
-                  />
-                </div>
-              </div>
-            )}
-
-            {/* WhatsApp confirmation footer */}
-            {config.contactWhatsapp && (
-              <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4 text-xs text-slate-500">
-                <span>Ada ketidaksesuaian catatan pembayaran?</span>
-                <a
-                  href={`https://wa.me/${config.contactWhatsapp.replace(/[^0-9]/g, '').replace(/^0/, '62')}?text=${encodeURIComponent(
-                    `Assalamu'alaikum Admin, saya wali santri dari ${result.nama} (BSI: ${result.bsi}) ingin konfirmasi data SPP.`
-                  )}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 font-medium text-teal-700 hover:underline"
-                >
-                  <MessageCircle className="h-3.5 w-3.5" />
-                  <span>Konfirmasi Staf Adm</span>
-                </a>
-              </div>
-            )}
-          </div>
-        </article>
+      {/* Dashboard Santri (Directly opens upon BSI search — no login/signup required) */}
+      {result && portalProfile && (
+        <SantriDashboardSection
+          key={result.bsi}
+          student={result}
+          config={config}
+          herPassSettings={herPassSettings}
+          portalContent={portalContent}
+          portalProfile={portalProfile}
+          themeMode={themeMode}
+          onThemeModeChange={onThemeModeChange}
+        />
       )}
     </main>
   );

@@ -22,6 +22,12 @@ import {
   sendTelegramAlert,
 } from './services/monitoring.ts';
 import {
+  getPortalContent,
+  getStudentPortalProfile,
+  updatePortalContent,
+  updateStudentPortalProfile,
+} from './services/portalService.ts';
+import {
   clearSheetsCache,
   findStudentByBsi,
   getAdminStats,
@@ -73,6 +79,38 @@ export function createApp() {
       }
 
       res.json({ student });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // Public Read-Only Portal Santri content & student academic/tahfidz summary
+  app.get('/api/portal/content', (_req, res, next) => {
+    try {
+      res.json(getPortalContent());
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  app.get('/api/walsan/portal', async (req, res, next) => {
+    try {
+      const bsiRaw = typeof req.query.bsi === 'string' ? req.query.bsi.trim() : '';
+      if (!bsiRaw || bsiRaw.replace(/\s+/g, '').length < 4) {
+        res.status(400).json({ error: 'Nomor BSI tidak valid.' });
+        return;
+      }
+
+      const student = await findStudentByBsi(bsiRaw);
+      if (!student) {
+        res.status(404).json({ error: 'Data santri tidak ditemukan.' });
+        return;
+      }
+
+      res.json({
+        profile: getStudentPortalProfile(student.bsi, student),
+        content: getPortalContent(),
+      });
     } catch (err) {
       next(err);
     }
@@ -279,6 +317,48 @@ export function createApp() {
       }
       const config = updateAppConfig(body);
       res.json({ config });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  app.put('/api/admin/portal/content', requireAdminAuth, (req, res, next) => {
+    try {
+      const body = req.body;
+      if (!body || typeof body !== 'object') {
+        res.status(400).json({ error: 'Konten portal tidak valid.' });
+        return;
+      }
+      const content = updatePortalContent(body);
+      res.json({ content });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  app.get('/api/admin/portal/student/:bsi', requireAdminAuth, async (req, res, next) => {
+    try {
+      const bsi = String(req.params.bsi || '').trim();
+      const student = await findStudentByBsi(bsi);
+      res.json({
+        profile: getStudentPortalProfile(bsi, student ?? undefined),
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  app.put('/api/admin/portal/student/:bsi', requireAdminAuth, async (req, res, next) => {
+    try {
+      const bsi = String(req.params.bsi || '').trim();
+      const body = req.body;
+      if (!body || typeof body !== 'object') {
+        res.status(400).json({ error: 'Data profil santri tidak valid.' });
+        return;
+      }
+      const student = await findStudentByBsi(bsi);
+      const profile = updateStudentPortalProfile(bsi, body, student ?? undefined);
+      res.json({ profile });
     } catch (err) {
       next(err);
     }

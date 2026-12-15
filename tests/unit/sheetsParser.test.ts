@@ -49,6 +49,7 @@ describe('Google Sheets & CSV Parser Unit Tests', () => {
     expect(farel).toBeDefined();
     expect(farel?.nama).toBe('Farel Athalizz Calief');
     expect(farel?.kelas).toBe('VII A Ikhwan');
+    expect(farel?.siCashless).toBe('01100984');
     expect(farel?.rowIndex).toBe(2);
 
     const wisnu = parsed.students.find((s) => s.bsi === '00220111045');
@@ -87,6 +88,7 @@ describe('Google Sheets & CSV Parser Unit Tests', () => {
       herKelas: '0',
       herNaikKelas: 'Sudah',
       linkFoto: '',
+      siCashless: '01100984',
       saldoCashless: '0',
       nis: '',
       nisn: '',

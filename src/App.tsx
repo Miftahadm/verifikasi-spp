@@ -40,13 +40,28 @@ const INITIAL_CONFIG: AppConfig = {
   updatedAt: '',
 };
 
+export type ThemeMode = 'system' | 'light' | 'dark';
+
 type ActiveRoleView = 'walsan' | 'admin';
+
+const THEME_STORAGE_KEY = 'validator-spp-theme';
+
+function loadStoredThemeMode(): ThemeMode {
+  try {
+    const raw = localStorage.getItem(THEME_STORAGE_KEY);
+    if (raw === 'light' || raw === 'dark' || raw === 'system') return raw;
+  } catch {
+    // Ignore storage unavailability
+  }
+  return 'system';
+}
 
 function AppContent() {
   const [config, setConfig] = useState<AppConfig>(INITIAL_CONFIG);
   const [herPassSettings, setHerPassSettings] = useState<HerBoardingPassSettings>(() =>
     loadStoredBoardingPassSettings()
   );
+  const [themeMode, setThemeMode] = useState<ThemeMode>(() => loadStoredThemeMode());
   const [cloudSyncVersion, setCloudSyncVersion] = useState(0);
   const [activeView, setActiveView] = useState<ActiveRoleView>('walsan');
   const [adminToken, setAdminToken] = useState<string | null>(null);
@@ -103,6 +118,29 @@ function AppContent() {
     }
   }, [config.appName, config.subtitle]);
 
+  useEffect(() => {
+    try {
+      localStorage.setItem(THEME_STORAGE_KEY, themeMode);
+    } catch {
+      // Ignore storage unavailability
+    }
+
+    const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
+    const applyTheme = () => {
+      const isDark =
+        themeMode === 'dark' || (themeMode === 'system' && mediaQuery.matches);
+      document.documentElement.classList.toggle('dark', isDark);
+    };
+
+    applyTheme();
+    if (themeMode !== 'system') return;
+
+    mediaQuery.addEventListener('change', applyTheme);
+    return () => {
+      mediaQuery.removeEventListener('change', applyTheme);
+    };
+  }, [themeMode]);
+
   const handleHerPassSettingsChange = useCallback((next: HerBoardingPassSettings) => {
     setHerPassSettings(next);
     saveStoredBoardingPassSettings(next);
@@ -127,11 +165,11 @@ function AppContent() {
   }
 
   return (
-    <div className="flex min-h-screen flex-col bg-slate-50 text-slate-900">
+    <div className="flex min-h-screen flex-col bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
       <OfflineIndicator />
 
       {/* 3-Zone Top Navigation Bar */}
-      <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur-xs">
+      <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur-xs dark:border-slate-800 dark:bg-slate-900/95">
         <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
           {/* Zone 1: Brand Wordmark (logo opens Admin portal, text returns to Walsan) */}
           <div className="flex items-center gap-2.5">
@@ -149,10 +187,10 @@ function AppContent() {
               onClick={() => setActiveView('walsan')}
               className="text-left leading-tight"
             >
-              <span className="block text-sm font-semibold tracking-tight text-slate-900">
+              <span className="block text-sm font-semibold tracking-tight text-slate-900 dark:text-slate-100">
                 {config.appName}
               </span>
-              <span className="hidden text-[11px] text-slate-500 sm:block">
+              <span className="hidden text-[11px] text-slate-500 dark:text-slate-400 sm:block">
                 {config.subtitle}
               </span>
             </button>
@@ -163,10 +201,10 @@ function AppContent() {
             <button
               type="button"
               onClick={() => setActiveView('walsan')}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium whitespace-nowrap shrink-0 transition ${
                 activeView === 'walsan'
-                  ? 'bg-slate-100 text-slate-900'
-                  : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+                  ? 'bg-slate-100 text-slate-900 dark:bg-slate-800 dark:text-slate-100'
+                  : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800/70 dark:hover:text-white'
               }`}
             >
               <Search className="h-3.5 w-3.5" />
@@ -177,10 +215,10 @@ function AppContent() {
               <button
                 type="button"
                 onClick={() => setActiveView('admin')}
-                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium whitespace-nowrap shrink-0 transition ${
                   activeView === 'admin'
-                    ? 'bg-teal-50 text-teal-800'
-                    : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+                    ? 'bg-teal-50 text-teal-800 dark:bg-teal-950/60 dark:text-teal-300'
+                    : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800/70 dark:hover:text-white'
                 }`}
               >
                 <ShieldCheck className="h-3.5 w-3.5" />
@@ -196,7 +234,7 @@ function AppContent() {
               <button
                 type="button"
                 onClick={handleLogout}
-                className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:border-rose-300 hover:text-rose-700"
+                className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 whitespace-nowrap shrink-0 transition hover:border-rose-300 hover:text-rose-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:border-rose-700 dark:hover:text-rose-400"
               >
                 Keluar
               </button>
@@ -221,12 +259,14 @@ function AppContent() {
             config={config}
             herPassSettings={herPassSettings}
             cloudSyncVersion={cloudSyncVersion}
+            themeMode={themeMode}
+            onThemeModeChange={setThemeMode}
             onLogoClick={handleOpenAdmin}
           />
         )}
       </div>
 
-      <footer className="border-t border-slate-200 bg-white py-4 text-center text-xs text-slate-500">
+      <footer className="border-t border-slate-200 bg-white py-4 text-center text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
         {config.appName} · {config.subtitle} — Pencarian Wali Santri Read-Only
       </footer>
 

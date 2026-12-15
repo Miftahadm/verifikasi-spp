@@ -55,6 +55,10 @@
           "type": "boolean",
           "description": "Controls visibility of HER Boarding Pass preview on Walsan search results."
         },
+        "menuVisibility": {
+          "type": "object",
+          "description": "Visibility toggles for the 10 Dashboard Santri menu items."
+        },
         "updatedBy": {
           "type": "string",
           "maxLength": 128,
@@ -77,6 +81,7 @@
         "contactWhatsapp",
         "quickActions",
         "showWalsanBoardingPass",
+        "menuVisibility",
         "updatedBy",
         "updatedAt"
       ]

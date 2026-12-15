@@ -154,7 +154,8 @@ function loadLocalStoreOrCsv(): PersistedSheetState {
         (parsed.students.length === 0 ||
           (typeof parsed.students[0].jumlahNunggak === 'string' &&
             typeof parsed.students[0].sppSudahDibayarkanKet === 'string' &&
-            typeof parsed.students[0].herKelas === 'string'))
+            typeof parsed.students[0].herKelas === 'string' &&
+            typeof parsed.students[0].siCashless === 'string'))
       ) {
         return parsed;
       }
@@ -296,6 +297,7 @@ export async function findStudentByBsi(rawQuery: string): Promise<WalsanSantriRe
     herKelas: match.herKelas,
     herNaikKelas: match.herNaikKelas,
     linkFoto: match.linkFoto,
+    siCashless: match.siCashless,
     saldoCashless: match.saldoCashless,
     payments: { ...match.payments },
     semesterGanjil: { ...match.semesterGanjil },
