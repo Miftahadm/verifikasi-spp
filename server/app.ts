@@ -14,7 +14,7 @@ import {
   updateAdminPasscode,
   verifyAdminPasscode,
 } from './services/authService.ts';
-import { getAppConfig, updateAppConfig } from './services/configService.ts';
+import { DEFAULT_APP_CONFIG, getAppConfig, updateAppConfig } from './services/configService.ts';
 import { countPaidTargetMonths, isBeasiswaStudent } from './services/csvParser.ts';
 import {
   isSentryConfigured,
@@ -24,6 +24,7 @@ import {
 import {
   getPortalContent,
   getStudentPortalProfile,
+  resetPortalDataToEmptyDefault,
   updatePortalContent,
   updateStudentPortalProfile,
 } from './services/portalService.ts';
@@ -359,6 +360,18 @@ export function createApp() {
       const student = await findStudentByBsi(bsi);
       const profile = updateStudentPortalProfile(bsi, body, student ?? undefined);
       res.json({ profile });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  app.post('/api/admin/portal/reset', requireAdminAuth, (_req, res, next) => {
+    try {
+      const { content } = resetPortalDataToEmptyDefault();
+      const config = updateAppConfig({
+        menuVisibility: DEFAULT_APP_CONFIG.menuVisibility,
+      });
+      res.json({ reset: true, content, config });
     } catch (err) {
       next(err);
     }

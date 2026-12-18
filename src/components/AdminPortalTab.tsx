@@ -161,12 +161,14 @@ export function AdminPortalTab({
   onNotice,
   onAuthExpired,
 }: AdminPortalTabProps) {
-  // Menu visibility controls
+  // Menu visibility & reset controls
   const [menuVisibility, setMenuVisibility] = useState<PortalMenuVisibility>({
     ...DEFAULT_PORTAL_MENU_VISIBILITY,
     ...(config.menuVisibility ?? {}),
   });
   const [savingMenuVisibility, setSavingMenuVisibility] = useState(false);
+  const [confirmResetPortal, setConfirmResetPortal] = useState(false);
+  const [resettingPortal, setResettingPortal] = useState(false);
 
   // Global portal content
   const [content, setContent] = useState<PortalContent | null>(null);
@@ -300,6 +302,84 @@ export function AdminPortalTab({
       onNotice({ type: 'error', text: 'Gagal menghubungi server saat menyimpan kontrol menu.' });
     } finally {
       setSavingMenuVisibility(false);
+    }
+  }
+
+  async function handleResetPortalData() {
+    setResettingPortal(true);
+    try {
+      const res = await fetch('/api/admin/portal/reset', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
+      if (res.status === 401) {
+        onAuthExpired();
+        return;
+      }
+      const data = (await res.json()) as {
+        reset?: boolean;
+        content?: PortalContent;
+        config?: AppConfig;
+        error?: string;
+      };
+      if (!res.ok || !data.reset) {
+        onNotice({
+          type: 'error',
+          text: data.error || 'Gagal mereset dan mengosongkan data Portal Santri.',
+        });
+        return;
+      }
+
+      if (data.content) {
+        setContent(data.content);
+      }
+
+      const defaultMenu = { ...DEFAULT_PORTAL_MENU_VISIBILITY };
+      setMenuVisibility(defaultMenu);
+
+      if (data.config) {
+        onConfigUpdated(data.config);
+        if (isCloudAdmin) {
+          try {
+            await saveCloudAppConfig(data.config);
+            await saveCloudSyncHeartbeat('portal:reset-default', students.length);
+          } catch {
+            // Local reset already completed
+          }
+        }
+      }
+
+      if (selectedBsi) {
+        try {
+          const profRes = await fetch(
+            `/api/admin/portal/student/${encodeURIComponent(selectedBsi)}`,
+            { headers: { Authorization: `Bearer ${token}` } }
+          );
+          if (profRes.ok) {
+            const profData = (await profRes.json()) as { profile?: SantriPortalProfile };
+            if (profData.profile) {
+              setProfile(profData.profile);
+            }
+          }
+        } catch {
+          // Ignore refresh error; profile will reload on selection change
+        }
+      }
+
+      setConfirmResetPortal(false);
+      onNotice({
+        type: 'success',
+        text: 'Semua data menu Dashboard Santri (kecuali Keuangan & Boarding Pass) berhasil direset dan dikosongkan ke default.',
+      });
+    } catch {
+      onNotice({
+        type: 'error',
+        text: 'Gagal menghubungi server saat mereset data Portal Santri.',
+      });
+    } finally {
+      setResettingPortal(false);
     }
   }
 
@@ -542,6 +622,15 @@ export function AdminPortalTab({
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
+              onClick={() => setConfirmResetPortal((prev) => !prev)}
+              disabled={resettingPortal}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700 whitespace-nowrap shrink-0 transition hover:bg-rose-100 disabled:opacity-60"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              <span>Reset</span>
+            </button>
+            <button
+              type="button"
               onClick={() => setMenuVisibility({ ...DEFAULT_PORTAL_MENU_VISIBILITY })}
               className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 whitespace-nowrap shrink-0 transition hover:border-teal-600 hover:text-teal-700"
             >
@@ -559,6 +648,32 @@ export function AdminPortalTab({
             </button>
           </div>
         </div>
+
+        {confirmResetPortal && (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-rose-200 bg-rose-50/80 px-4 py-3 text-xs text-rose-900">
+            <p className="font-medium">
+              Reset &amp; kosongkan seluruh data Pembelajaran, Tahfidz, Tahsin, Prestasi, Perizinan, Pengumuman, Berita &amp; Agenda ke default? Data Keuangan (SPP/SiCashless) dan Boarding Pass tetap aman.
+            </p>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setConfirmResetPortal(false)}
+                disabled={resettingPortal}
+                className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleResetPortalData()}
+                disabled={resettingPortal}
+                className="rounded-lg bg-rose-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-rose-800 disabled:opacity-60"
+              >
+                {resettingPortal ? 'Mereset...' : 'Ya, Reset & Kosongkan'}
+              </button>
+            </div>
+          </div>
+        )}
 
         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-5">
           {MENU_CONTROL_ITEMS.map((item) => {

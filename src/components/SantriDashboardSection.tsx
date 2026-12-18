@@ -615,9 +615,11 @@ export function SantriDashboardSection({
                 <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
                   {portalContent.welcomeSubtext}
                 </p>
-                <blockquote className="mt-2.5 text-xs leading-relaxed text-slate-700 italic dark:text-slate-300">
-                  &ldquo;{portalContent.leadershipQuote}&rdquo;
-                </blockquote>
+                {portalContent.leadershipQuote.trim() && (
+                  <blockquote className="mt-2.5 text-xs leading-relaxed text-slate-700 italic dark:text-slate-300">
+                    &ldquo;{portalContent.leadershipQuote}&rdquo;
+                  </blockquote>
+                )}
                 <p className="mt-1.5 text-[11px] font-semibold text-teal-700 dark:text-teal-400">
                   {portalContent.leadershipAuthor} · {portalContent.leadershipRole}
                 </p>
@@ -851,7 +853,9 @@ export function SantriDashboardSection({
                       <div className="flex h-14 w-full items-end rounded-sm bg-slate-100 dark:bg-slate-800">
                         <div
                           className="w-full rounded-sm bg-teal-600 transition-all"
-                          style={{ height: `${Math.min(100, Math.max(10, bar.percent))}%` }}
+                          style={{
+                            height: `${bar.percent > 0 ? Math.min(100, Math.max(8, bar.percent)) : 0}%`,
+                          }}
                         />
                       </div>
                       <span className="text-[10px] font-medium text-slate-600 dark:text-slate-400">
@@ -914,28 +918,34 @@ export function SantriDashboardSection({
                 Pengumuman Pesantren
               </h3>
               <div className="mt-3 divide-y divide-slate-100 dark:divide-slate-800">
-                {portalContent.announcements.map((ann) => (
-                  <button
-                    key={ann.id}
-                    type="button"
-                    onClick={() => setActiveAnnouncement(ann)}
-                    className="block w-full py-3 text-left transition hover:opacity-80"
-                  >
-                    <div className="flex items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
-                      <span className="font-semibold text-teal-700 dark:text-teal-400">
-                        {ann.category}
-                      </span>
-                      <span aria-hidden="true">·</span>
-                      <span>{ann.date}</span>
-                    </div>
-                    <p className="mt-0.5 text-sm font-semibold text-slate-900 dark:text-slate-100">
-                      {ann.title}
-                    </p>
-                    <p className="mt-0.5 line-clamp-2 text-xs text-slate-600 dark:text-slate-400">
-                      {ann.body}
-                    </p>
-                  </button>
-                ))}
+                {portalContent.announcements.length === 0 ? (
+                  <p className="py-6 text-center text-xs text-slate-500 dark:text-slate-400">
+                    Belum ada pengumuman pesantren.
+                  </p>
+                ) : (
+                  portalContent.announcements.map((ann) => (
+                    <button
+                      key={ann.id}
+                      type="button"
+                      onClick={() => setActiveAnnouncement(ann)}
+                      className="block w-full py-3 text-left transition hover:opacity-80"
+                    >
+                      <div className="flex items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+                        <span className="font-semibold text-teal-700 dark:text-teal-400">
+                          {ann.category}
+                        </span>
+                        <span aria-hidden="true">·</span>
+                        <span>{ann.date}</span>
+                      </div>
+                      <p className="mt-0.5 text-sm font-semibold text-slate-900 dark:text-slate-100">
+                        {ann.title}
+                      </p>
+                      <p className="mt-0.5 line-clamp-2 text-xs text-slate-600 dark:text-slate-400">
+                        {ann.body}
+                      </p>
+                    </button>
+                  ))
+                )}
               </div>
             </div>
 
@@ -944,33 +954,39 @@ export function SantriDashboardSection({
                 Berita & Kabar Pesantren
               </h3>
               <div className="mt-3 divide-y divide-slate-100 dark:divide-slate-800">
-                {portalContent.news.map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => setActiveNews(item)}
-                    className="flex w-full items-start gap-3 py-3 text-left transition hover:opacity-80"
-                  >
-                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-teal-700 dark:bg-slate-800 dark:text-teal-400">
-                      <Newspaper className="h-4 w-4" />
-                    </div>
-                    <div>
-                      <div className="flex items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
-                        <span className="font-semibold text-teal-700 dark:text-teal-400">
-                          {item.tag}
-                        </span>
-                        <span aria-hidden="true">·</span>
-                        <span>{item.date}</span>
+                {portalContent.news.length === 0 ? (
+                  <p className="py-6 text-center text-xs text-slate-500 dark:text-slate-400">
+                    Belum ada berita atau kabar terbaru.
+                  </p>
+                ) : (
+                  portalContent.news.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => setActiveNews(item)}
+                      className="flex w-full items-start gap-3 py-3 text-left transition hover:opacity-80"
+                    >
+                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-teal-700 dark:bg-slate-800 dark:text-teal-400">
+                        <Newspaper className="h-4 w-4" />
                       </div>
-                      <p className="mt-0.5 text-sm font-semibold text-slate-900 dark:text-slate-100">
-                        {item.title}
-                      </p>
-                      <p className="mt-0.5 line-clamp-2 text-xs text-slate-600 dark:text-slate-400">
-                        {item.summary}
-                      </p>
-                    </div>
-                  </button>
-                ))}
+                      <div>
+                        <div className="flex items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+                          <span className="font-semibold text-teal-700 dark:text-teal-400">
+                            {item.tag}
+                          </span>
+                          <span aria-hidden="true">·</span>
+                          <span>{item.date}</span>
+                        </div>
+                        <p className="mt-0.5 text-sm font-semibold text-slate-900 dark:text-slate-100">
+                          {item.title}
+                        </p>
+                        <p className="mt-0.5 line-clamp-2 text-xs text-slate-600 dark:text-slate-400">
+                          {item.summary}
+                        </p>
+                      </div>
+                    </button>
+                  ))
+                )}
               </div>
             </div>
           </div>

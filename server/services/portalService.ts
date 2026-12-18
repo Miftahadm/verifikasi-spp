@@ -95,6 +95,7 @@ export const DEFAULT_PORTAL_CONTENT: PortalContent = {
 };
 
 interface PersistedPortalStore {
+  emptyMode?: boolean;
   content: PortalContent;
   studentProfiles: Record<string, SantriPortalProfile>;
 }
@@ -104,13 +105,16 @@ function readPortalStore(): PersistedPortalStore {
   try {
     if (!fs.existsSync(file)) {
       return {
+        emptyMode: false,
         content: { ...DEFAULT_PORTAL_CONTENT },
         studentProfiles: {},
       };
     }
     const raw = JSON.parse(fs.readFileSync(file, 'utf-8')) as Partial<PersistedPortalStore>;
     const c = raw.content;
+    const emptyMode = raw.emptyMode === true;
     return {
+      emptyMode,
       content: c
         ? {
             welcomeHeadline:
@@ -122,7 +126,7 @@ function readPortalStore(): PersistedPortalStore {
                 ? c.welcomeSubtext
                 : DEFAULT_PORTAL_CONTENT.welcomeSubtext,
             leadershipQuote:
-              typeof c.leadershipQuote === 'string' && c.leadershipQuote.trim()
+              typeof c.leadershipQuote === 'string'
                 ? c.leadershipQuote
                 : DEFAULT_PORTAL_CONTENT.leadershipQuote,
             leadershipAuthor:
@@ -146,6 +150,7 @@ function readPortalStore(): PersistedPortalStore {
     };
   } catch {
     return {
+      emptyMode: false,
       content: { ...DEFAULT_PORTAL_CONTENT },
       studentProfiles: {},
     };
@@ -216,7 +221,7 @@ export function updatePortalContent(patch: Partial<PortalContent>): PortalConten
         ? patch.welcomeSubtext.trim().slice(0, 240)
         : cur.welcomeSubtext,
     leadershipQuote:
-      typeof patch.leadershipQuote === 'string' && patch.leadershipQuote.trim()
+      typeof patch.leadershipQuote === 'string'
         ? patch.leadershipQuote.trim().slice(0, 400)
         : cur.leadershipQuote,
     leadershipAuthor:
@@ -364,6 +369,64 @@ export function buildDefaultStudentPortalProfile(
   };
 }
 
+export function buildEmptyStudentPortalProfile(bsi: string): SantriPortalProfile {
+  return {
+    bsi,
+    schoolAttendanceDone: 0,
+    schoolAttendanceTotal: 0,
+    pesantrenAttendanceDone: 0,
+    pesantrenAttendanceTotal: 0,
+    monthlyAttendanceTrend: [
+      { month: 'Jul', percent: 0 },
+      { month: 'Agu', percent: 0 },
+      { month: 'Sep', percent: 0 },
+      { month: 'Okt', percent: 0 },
+      { month: 'Nov', percent: 0 },
+      { month: 'Des', percent: 0 },
+    ],
+    tahfidzPercent: 0,
+    tahfidzJuzCompleted: 0,
+    tahfidzTotalAyat: 0,
+    tahfidzLastSurah: '-',
+    tahfidzNextTarget: '-',
+    juzStatuses: Array.from({ length: 30 }, (_, idx) => ({
+      juz: idx + 1,
+      status: 'empty' as const,
+    })),
+    setoranHistory: [],
+    tahsinLevel: '-',
+    tahsinCompletedModules: 0,
+    tahsinTotalModules: 0,
+    tahsinNote: '',
+    prestasi: [],
+    perizinan: [],
+    dailySchedule: [],
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+export function resetPortalDataToEmptyDefault(): { content: PortalContent } {
+  const emptyContent: PortalContent = {
+    welcomeHeadline: DEFAULT_PORTAL_CONTENT.welcomeHeadline,
+    welcomeSubtext: DEFAULT_PORTAL_CONTENT.welcomeSubtext,
+    leadershipQuote: '',
+    leadershipAuthor: DEFAULT_PORTAL_CONTENT.leadershipAuthor,
+    leadershipRole: DEFAULT_PORTAL_CONTENT.leadershipRole,
+    announcements: [],
+    news: [],
+    agenda: [],
+    updatedAt: new Date().toISOString(),
+  };
+
+  writePortalStore({
+    emptyMode: true,
+    content: emptyContent,
+    studentProfiles: {},
+  });
+
+  return { content: emptyContent };
+}
+
 export function getStudentPortalProfile(
   bsi: string,
   student?: Pick<SantriRecord, 'kelas' | 'sudahHer'>
@@ -373,6 +436,9 @@ export function getStudentPortalProfile(
   const saved = store.studentProfiles[cleanBsi];
   if (saved) {
     return saved;
+  }
+  if (store.emptyMode) {
+    return buildEmptyStudentPortalProfile(cleanBsi);
   }
   return buildDefaultStudentPortalProfile(cleanBsi, student);
 }
@@ -384,7 +450,11 @@ export function updateStudentPortalProfile(
 ): SantriPortalProfile {
   const cleanBsi = bsi.trim().replace(/\s+/g, '');
   const store = readPortalStore();
-  const existing = store.studentProfiles[cleanBsi] ?? buildDefaultStudentPortalProfile(cleanBsi, student);
+  const existing =
+    store.studentProfiles[cleanBsi] ??
+    (store.emptyMode
+      ? buildEmptyStudentPortalProfile(cleanBsi)
+      : buildDefaultStudentPortalProfile(cleanBsi, student));
 
   const next: SantriPortalProfile = {
     ...existing,
@@ -394,7 +464,7 @@ export function updateStudentPortalProfile(
         : existing.schoolAttendanceDone,
     schoolAttendanceTotal:
       typeof patch.schoolAttendanceTotal === 'number'
-        ? Math.max(1, Math.trunc(patch.schoolAttendanceTotal))
+        ? Math.max(0, Math.trunc(patch.schoolAttendanceTotal))
         : existing.schoolAttendanceTotal,
     pesantrenAttendanceDone:
       typeof patch.pesantrenAttendanceDone === 'number'
@@ -402,7 +472,7 @@ export function updateStudentPortalProfile(
         : existing.pesantrenAttendanceDone,
     pesantrenAttendanceTotal:
       typeof patch.pesantrenAttendanceTotal === 'number'
-        ? Math.max(1, Math.trunc(patch.pesantrenAttendanceTotal))
+        ? Math.max(0, Math.trunc(patch.pesantrenAttendanceTotal))
         : existing.pesantrenAttendanceTotal,
     tahfidzPercent:
       typeof patch.tahfidzPercent === 'number'
@@ -434,7 +504,7 @@ export function updateStudentPortalProfile(
         : existing.tahsinCompletedModules,
     tahsinTotalModules:
       typeof patch.tahsinTotalModules === 'number'
-        ? Math.max(1, Math.trunc(patch.tahsinTotalModules))
+        ? Math.max(0, Math.trunc(patch.tahsinTotalModules))
         : existing.tahsinTotalModules,
     tahsinNote:
       typeof patch.tahsinNote === 'string'

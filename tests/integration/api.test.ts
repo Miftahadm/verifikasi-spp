@@ -260,4 +260,44 @@ describe('adm 2027 API Integration Tests (Walsan & Admin)', () => {
     expect(verifyPortalAfter.body.profile.juzStatuses[0].status).toBe('tasmi');
     expect(verifyPortalAfter.body.profile.setoranHistory[0].score).toBe('Mumtaz (98)');
   });
+
+  it('resets and empties portal data to defaults on admin reset while preserving financial and boarding pass data', async () => {
+    const unauthReset = await request(app).post('/api/admin/portal/reset');
+    expect(unauthReset.status).toBe(401);
+
+    const resetRes = await request(app)
+      .post('/api/admin/portal/reset')
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(resetRes.status).toBe(200);
+    expect(resetRes.body.reset).toBe(true);
+    expect(resetRes.body.content.announcements).toEqual([]);
+    expect(resetRes.body.content.news).toEqual([]);
+    expect(resetRes.body.content.agenda).toEqual([]);
+    expect(resetRes.body.content.leadershipQuote).toBe('');
+    expect(resetRes.body.config.menuVisibility.tahsin).toBe(true);
+    expect(resetRes.body.config.menuVisibility.perizinan).toBe(true);
+
+    // Verify per-student portal profile is now emptied
+    const portalAfterReset = await request(app).get('/api/walsan/portal?bsi=00220111120');
+    expect(portalAfterReset.status).toBe(200);
+    expect(portalAfterReset.body.profile.schoolAttendanceDone).toBe(0);
+    expect(portalAfterReset.body.profile.tahfidzPercent).toBe(0);
+    expect(portalAfterReset.body.profile.tahfidzJuzCompleted).toBe(0);
+    expect(portalAfterReset.body.profile.setoranHistory).toEqual([]);
+    expect(portalAfterReset.body.profile.prestasi).toEqual([]);
+    expect(portalAfterReset.body.profile.perizinan).toEqual([]);
+    expect(portalAfterReset.body.profile.dailySchedule).toEqual([]);
+
+    // Verify financial (SPP, SiCashless) and HER Boarding Pass data were NOT touched
+    const walsanFinancial = await request(app).get('/api/walsan/search?bsi=00220111120');
+    expect(walsanFinancial.status).toBe(200);
+    expect(walsanFinancial.body.student.payments.JAN).toBe('2027.01.15');
+    expect(walsanFinancial.body.student.siCashless).toBe('01100984');
+
+    const walsanBoarding = await request(app).get('/api/walsan/search?bsi=00220111045');
+    expect(walsanBoarding.status).toBe(200);
+    expect(walsanBoarding.body.student.sudahHer).toBe('Sudah HER');
+    expect(walsanBoarding.body.student.herKelas).toBe('4,020,000');
+    expect(walsanBoarding.body.student.herNaikKelas).toBe('Sudah');
+  });
 });
