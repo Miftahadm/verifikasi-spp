@@ -12,12 +12,13 @@ import firebaseConfig from '../firebase-applet-config.json';
 const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
 
 // CRITICAL: Always pass firebaseConfig.firestoreDatabaseId explicitly.
-// experimentalAutoDetectLongPolling prevents WebChannel [code=unavailable] errors in proxied/iframe environments.
+// experimentalForceLongPolling prevents WebChannel [code=unavailable] and false
+// "client is offline" errors in proxied/iframe environments (auto-detect is already the default).
 function initDb(): Firestore {
   try {
     return initializeFirestore(
       app,
-      { experimentalAutoDetectLongPolling: true },
+      { experimentalForceLongPolling: true },
       firebaseConfig.firestoreDatabaseId
     );
   } catch {
@@ -83,6 +84,9 @@ export function handleFirestoreError(
 }
 
 export async function testConnection(): Promise<void> {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return;
+  }
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));
   } catch (error) {
