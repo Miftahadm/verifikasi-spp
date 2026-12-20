@@ -1,8 +1,11 @@
 import { Search, ShieldCheck } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { AdminAuthModal } from './components/AdminAuthModal.tsx';
-import { AdminDashboard } from './components/AdminDashboard.tsx';
 import { BrandMark } from './components/BrandMark.tsx';
+
+const AdminDashboard = lazy(() =>
+  import('./components/AdminDashboard.tsx').then((m) => ({ default: m.AdminDashboard }))
+);
 import { OfflineIndicator } from './components/OfflineIndicator.tsx';
 import { PWAInstallButton } from './components/PWAInstallButton.tsx';
 import { WalsanSearchView } from './components/WalsanSearchView.tsx';
@@ -245,15 +248,23 @@ function AppContent() {
 
       <div className="flex-1">
         {activeView === 'admin' && adminToken ? (
-          <AdminDashboard
-            token={adminToken}
-            config={config}
-            herPassSettings={herPassSettings}
-            cloudSyncVersion={cloudSyncVersion}
-            onConfigUpdated={setConfig}
-            onHerPassSettingsChange={handleHerPassSettingsChange}
-            onLogout={handleLogout}
-          />
+          <Suspense
+            fallback={
+              <div className="mx-auto flex max-w-6xl items-center justify-center px-4 py-20 text-sm text-slate-500 dark:text-slate-400">
+                Memuat Panel Manajemen Admin...
+              </div>
+            }
+          >
+            <AdminDashboard
+              token={adminToken}
+              config={config}
+              herPassSettings={herPassSettings}
+              cloudSyncVersion={cloudSyncVersion}
+              onConfigUpdated={setConfig}
+              onHerPassSettingsChange={handleHerPassSettingsChange}
+              onLogout={handleLogout}
+            />
+          </Suspense>
         ) : (
           <WalsanSearchView
             config={config}

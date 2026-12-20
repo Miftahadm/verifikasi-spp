@@ -229,6 +229,25 @@ export interface PrestasiItem {
   organizer: string;
 }
 
+export interface KonselingAdabItem {
+  id: string;
+  date: string;
+  category: 'Konseling' | 'Adab' | 'Disiplin' | 'Apresiasi';
+  title: string;
+  points?: number;
+  status?: string;
+  note: string;
+  counselor?: string;
+}
+
+export interface DisiplinImportSummary {
+  importedCount: number;
+  matchedCount: number;
+  unmatchedBsi: string[];
+  sourceApp: string;
+  importedAt: string;
+}
+
 export interface PerizinanItem {
   id: string;
   type: 'Izin Pulang' | 'Kesehatan' | 'Kegiatan Luar';
@@ -263,11 +282,10 @@ export interface SantriPortalProfile {
   tahsinCompletedModules: number;
   tahsinTotalModules: number;
   tahsinNote: string;
+  adabNote?: string;
+  konselingAdab?: KonselingAdabItem[];
   prestasi: PrestasiItem[];
   perizinan: PerizinanItem[];
   dailySchedule: DailyScheduleSession[];
   updatedAt: string;
 }
-
-
-

@@ -239,6 +239,8 @@ export function updateAppConfig(patch: Partial<AppConfig>): AppConfig {
 
   const file = getConfigFile();
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, JSON.stringify(next, null, 2), 'utf-8');
+  const tmpFile = `${file}.${process.pid}.${Date.now()}.tmp`;
+  fs.writeFileSync(tmpFile, JSON.stringify(next, null, 2), 'utf-8');
+  fs.renameSync(tmpFile, file);
   return next;
 }

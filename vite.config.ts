@@ -125,12 +125,17 @@ export default defineConfig(() => {
             if (id.includes('node_modules/firebase') || id.includes('node_modules/@firebase')) {
               return 'firebase-vendor';
             }
-            if (
-              id.includes('node_modules/jspdf') ||
-              id.includes('node_modules/write-excel-file') ||
-              id.includes('node_modules/qrcode')
-            ) {
-              return 'reports-vendor';
+            if (id.includes('node_modules/jspdf')) {
+              return 'pdf-vendor';
+            }
+            if (id.includes('node_modules/write-excel-file')) {
+              return 'excel-vendor';
+            }
+            if (id.includes('node_modules/qrcode')) {
+              return 'qr-vendor';
+            }
+            if (id.includes('node_modules/lucide-react')) {
+              return 'icons-vendor';
             }
             return undefined;
           },

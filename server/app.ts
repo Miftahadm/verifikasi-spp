@@ -24,6 +24,7 @@ import {
 import {
   getPortalContent,
   getStudentPortalProfile,
+  importJsonDisiplin,
   resetPortalDataToEmptyDefault,
   updatePortalContent,
   updateStudentPortalProfile,
@@ -41,9 +42,49 @@ import {
 
 export function createApp() {
   const app = express();
+  app.disable('x-powered-by');
   app.use(express.json({ limit: '1.5mb' }));
 
+  // Lightweight baseline response hardening headers
+  app.use((_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    next();
+  });
+
+  // Never cache private admin responses
+  app.use('/api/admin', (_req, res, next) => {
+    res.setHeader('Cache-Control', 'private, no-store');
+    next();
+  });
+
+  // Lightweight in-memory rate limiter for admin login attempts
+  const loginAttempts = new Map<string, { count: number; resetAt: number }>();
+  const LOGIN_WINDOW_MS = 5 * 60_000;
+  const MAX_LOGIN_ATTEMPTS = 15;
+
+  const checkLoginRateLimit = (ip: string): boolean => {
+    const now = Date.now();
+    if (loginAttempts.size > 500) {
+      for (const [k, v] of loginAttempts) {
+        if (v.resetAt <= now) loginAttempts.delete(k);
+      }
+    }
+    const entry = loginAttempts.get(ip);
+    if (!entry || entry.resetAt <= now) {
+      loginAttempts.set(ip, { count: 1, resetAt: now + LOGIN_WINDOW_MS });
+      return true;
+    }
+    if (entry.count >= MAX_LOGIN_ATTEMPTS) {
+      return false;
+    }
+    entry.count += 1;
+    return true;
+  };
+
   app.get('/api/health', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
     res.json({
       ok: true,
       service: 'adm-2027',
@@ -54,6 +95,7 @@ export function createApp() {
   // Public UI configuration (Read-Only)
   app.get('/api/config', (_req, res, next) => {
     try {
+      res.setHeader('Cache-Control', 'public, max-age=15, stale-while-revalidate=60');
       res.json(getAppConfig());
     } catch (err) {
       next(err);
@@ -88,6 +130,7 @@ export function createApp() {
   // Public Read-Only Portal Santri content & student academic/tahfidz summary
   app.get('/api/portal/content', (_req, res, next) => {
     try {
+      res.setHeader('Cache-Control', 'public, max-age=15, stale-while-revalidate=60');
       res.json(getPortalContent());
     } catch (err) {
       next(err);
@@ -158,12 +201,21 @@ export function createApp() {
       return;
     }
 
+    const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+    if (!checkLoginRateLimit(clientIp)) {
+      res.status(429).json({
+        error: 'Terlalu banyak percobaan login. Silakan tunggu beberapa menit sebelum mencoba lagi.',
+      });
+      return;
+    }
+
     const passcode = typeof req.body?.passcode === 'string' ? req.body.passcode.trim() : '';
     if (!passcode || !verifyAdminPasscode(passcode)) {
       res.status(401).json({ error: 'Password admin tidak sesuai.' });
       return;
     }
 
+    loginAttempts.delete(clientIp);
     const token = issueAdminToken();
     res.json({ token });
   });
@@ -372,6 +424,25 @@ export function createApp() {
         menuVisibility: DEFAULT_APP_CONFIG.menuVisibility,
       });
       res.json({ reset: true, content, config });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  app.post('/api/admin/portal/import-disiplin', requireAdminAuth, async (req, res, next) => {
+    try {
+      const payload = req.body;
+      if (!payload || (typeof payload !== 'object' && !Array.isArray(payload))) {
+        res.status(400).json({ error: 'File JSON Disiplin tidak valid.' });
+        return;
+      }
+      const students = await getAllStudents(false);
+      const result = importJsonDisiplin(payload, students);
+      if (result.error) {
+        res.status(400).json({ error: result.error, summary: result.summary });
+        return;
+      }
+      res.json(result);
     } catch (err) {
       next(err);
     }

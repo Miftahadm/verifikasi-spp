@@ -26,14 +26,58 @@ import { reportCriticalError } from './monitoring.ts';
 
 const CACHE_TTL_MS = 60_000;
 const CACHE_KEY_DATA = 'sheets:parsed';
+const CACHE_KEY_STATS = 'sheets:stats';
 
 const dataCache = new MemoryCache(CACHE_TTL_MS);
+let inflightStatePromise: Promise<PersistedSheetState> | null = null;
+
+interface StudentLookupIndexes {
+  byBsi: Map<string, number>;
+  byVa: Map<string, number>;
+  byStrippedBsi: Map<string, number>;
+}
 
 interface PersistedSheetState {
   headers: string[];
   colIndices: Record<string, number>;
   students: SantriRecord[];
   lastSyncedAt: string;
+}
+
+const INDEX_CACHE_KEY = 'sheets:indexes';
+
+function buildStudentIndexes(students: SantriRecord[]): StudentLookupIndexes {
+  const byBsi = new Map<string, number>();
+  const byVa = new Map<string, number>();
+  const byStrippedBsi = new Map<string, number>();
+
+  for (let i = 0; i < students.length; i++) {
+    const s = students[i];
+    const bsiNorm = normalizeBsi(s.bsi);
+    if (bsiNorm && !byBsi.has(bsiNorm)) {
+      byBsi.set(bsiNorm, i);
+      const stripped = bsiNorm.replace(/^0+/, '');
+      if (stripped.length >= 6 && !byStrippedBsi.has(stripped)) {
+        byStrippedBsi.set(stripped, i);
+      }
+    }
+    if (s.rekBsiva) {
+      const vaNorm = normalizeBsi(s.rekBsiva);
+      if (vaNorm && !byVa.has(vaNorm)) {
+        byVa.set(vaNorm, i);
+      }
+    }
+  }
+
+  return { byBsi, byVa, byStrippedBsi };
+}
+
+function writeAtomicJsonFile(filePath: string, data: unknown): void {
+  const dir = path.dirname(filePath);
+  fs.mkdirSync(dir, { recursive: true });
+  const tmpFile = `${filePath}.${process.pid}.${Date.now()}.tmp`;
+  fs.writeFileSync(tmpFile, JSON.stringify(data, null, 2), 'utf-8');
+  fs.renameSync(tmpFile, filePath);
 }
 
 export type { WalsanSantriResult };
@@ -184,9 +228,7 @@ function loadLocalStoreOrCsv(): PersistedSheetState {
 
 function saveLocalStore(state: PersistedSheetState): void {
   try {
-    const storeFile = getStoreFile();
-    fs.mkdirSync(path.dirname(storeFile), { recursive: true });
-    fs.writeFileSync(storeFile, JSON.stringify(state, null, 2), 'utf-8');
+    writeAtomicJsonFile(getStoreFile(), state);
   } catch {
     // Ignore disk cache write errors on strictly read-only environments; MemoryCache remains active
   }
@@ -223,26 +265,46 @@ async function getSheetState(forceRefresh = false): Promise<PersistedSheetState>
     if (cached) {
       return cached;
     }
+    if (inflightStatePromise) {
+      return inflightStatePromise;
+    }
   }
 
-  let state: PersistedSheetState;
-  if (isGoogleSheetsConfigured()) {
-    try {
-      state = await fetchFromGoogleSheets();
-    } catch (err) {
-      void reportCriticalError(err, 'google-sheets-fetch-fallback');
+  const loadPromise = (async (): Promise<PersistedSheetState> => {
+    let state: PersistedSheetState;
+    if (isGoogleSheetsConfigured()) {
+      try {
+        state = await fetchFromGoogleSheets();
+      } catch (err) {
+        void reportCriticalError(err, 'google-sheets-fetch-fallback');
+        state = loadLocalStoreOrCsv();
+      }
+    } else {
       state = loadLocalStoreOrCsv();
     }
-  } else {
-    state = loadLocalStoreOrCsv();
+
+    dataCache.set(CACHE_KEY_DATA, state, CACHE_TTL_MS);
+    dataCache.set(INDEX_CACHE_KEY, buildStudentIndexes(state.students), CACHE_TTL_MS);
+    dataCache.invalidate(CACHE_KEY_STATS);
+    return state;
+  })();
+
+  if (!forceRefresh) {
+    inflightStatePromise = loadPromise;
   }
 
-  dataCache.set(CACHE_KEY_DATA, state, CACHE_TTL_MS);
-  return state;
+  try {
+    return await loadPromise;
+  } finally {
+    if (inflightStatePromise === loadPromise) {
+      inflightStatePromise = null;
+    }
+  }
 }
 
 export function clearSheetsCache(): void {
   dataCache.clear();
+  inflightStatePromise = null;
 }
 
 export async function getAllStudents(forceRefresh = false): Promise<SantriRecord[]> {
@@ -262,20 +324,24 @@ export async function findStudentByBsi(rawQuery: string): Promise<WalsanSantriRe
   }
 
   const state = await getSheetState(false);
+  let indexes = dataCache.get<StudentLookupIndexes>(INDEX_CACHE_KEY);
+  if (!indexes) {
+    indexes = buildStudentIndexes(state.students);
+    dataCache.set(INDEX_CACHE_KEY, indexes, CACHE_TTL_MS);
+  }
 
-  // 1. Exact BSI or REK. BSIVA match
-  let match = state.students.find(
-    (s) => normalizeBsi(s.bsi) === normalized || (s.rekBsiva && normalizeBsi(s.rekBsiva) === normalized)
-  );
+  // 1. O(1) Exact BSI or REK. BSIVA match
+  let matchIdx = indexes.byBsi.get(normalized) ?? indexes.byVa.get(normalized);
 
-  // 2. Fallback match ignoring leading zeros when query has at least 6 significant digits
-  if (!match) {
+  // 2. O(1) Fallback match ignoring leading zeros when query has at least 6 significant digits
+  if (matchIdx === undefined) {
     const stripped = normalized.replace(/^0+/, '');
     if (stripped.length >= 6) {
-      match = state.students.find((s) => normalizeBsi(s.bsi).replace(/^0+/, '') === stripped);
+      matchIdx = indexes.byStrippedBsi.get(stripped);
     }
   }
 
+  const match = matchIdx !== undefined ? state.students[matchIdx] : undefined;
   if (!match) {
     return null;
   }
@@ -375,6 +441,8 @@ export async function updateStudentPayments(
 
   saveLocalStore(nextState);
   dataCache.set(CACHE_KEY_DATA, nextState, CACHE_TTL_MS);
+  dataCache.set(INDEX_CACHE_KEY, buildStudentIndexes(nextState.students), CACHE_TTL_MS);
+  dataCache.invalidate(CACHE_KEY_STATS);
 
   return updatedStudent;
 }
@@ -458,11 +526,18 @@ export async function updateStudentHer(
 
   saveLocalStore(nextState);
   dataCache.set(CACHE_KEY_DATA, nextState, CACHE_TTL_MS);
+  dataCache.set(INDEX_CACHE_KEY, buildStudentIndexes(nextState.students), CACHE_TTL_MS);
+  dataCache.invalidate(CACHE_KEY_STATS);
 
   return updatedStudent;
 }
 
 export async function getAdminStats(): Promise<AdminStatsSummary> {
+  const cachedStats = dataCache.get<AdminStatsSummary>(CACHE_KEY_STATS);
+  if (cachedStats) {
+    return cachedStats;
+  }
+
   const students = await getAllStudents(false);
   const monthCompletion: Record<SppTargetMonth, number> = {
     JAN: 0,
@@ -493,11 +568,13 @@ export async function getAdminStats(): Promise<AdminStatsSummary> {
     }
   }
 
-  return {
+  const summary: AdminStatsSummary = {
     totalStudents: students.length,
     lunasCount,
     beasiswaCount,
     nunggakCount,
     monthCompletion,
   };
+  dataCache.set(CACHE_KEY_STATS, summary, CACHE_TTL_MS);
+  return summary;
 }

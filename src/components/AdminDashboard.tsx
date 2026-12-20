@@ -9,6 +9,7 @@ import {
   Cloud,
   CloudOff,
   Database,
+  Download,
   Edit3,
   KeyRound,
   LayoutGrid,
@@ -38,6 +39,7 @@ import {
   saveCloudAppConfig,
   saveCloudStudentOverride,
   saveCloudSyncHeartbeat,
+  type CloudStudentOverride,
 } from '../lib/cloudSync.ts';
 import { exportCombinedHerBoardingPassPdf } from '../lib/herBoardingPass.ts';
 import {
@@ -108,10 +110,16 @@ export function AdminDashboard({
   const [herPdfProgress, setHerPdfProgress] = useState<{ done: number; total: number } | null>(null);
 
   const [searchQuery, setSearchQuery] = useState('');
+  const [debouncedSearchQuery, setDebouncedSearchQuery] = useState('');
   const [selectedClass, setSelectedClass] = useState('all');
   const [selectedStatus, setSelectedStatus] = useState('all');
   const [page, setPage] = useState(1);
   const [showStudentTable, setShowStudentTable] = useState(false);
+  const fetchAbortRef = useRef<AbortController | null>(null);
+  const cloudOverridesCacheRef = useRef<{
+    fetchedAt: number;
+    map: Map<string, CloudStudentOverride>;
+  } | null>(null);
 
   // Payment editor modal state
   const [editingStudent, setEditingStudent] = useState<SantriRecord | null>(null);
@@ -152,16 +160,28 @@ export function AdminDashboard({
     [token]
   );
 
-  const fetchStudents = useCallback(async () => {
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedSearchQuery(searchQuery);
+    }, 220);
+    return () => window.clearTimeout(timer);
+  }, [searchQuery]);
+
+  const fetchStudents = useCallback(async (forceCloudRefresh = false) => {
+    fetchAbortRef.current?.abort();
+    const controller = new AbortController();
+    fetchAbortRef.current = controller;
+
     setLoadingStudents(true);
     try {
       const params = new URLSearchParams();
-      if (searchQuery.trim()) params.set('q', searchQuery.trim());
+      if (debouncedSearchQuery.trim()) params.set('q', debouncedSearchQuery.trim());
       if (selectedClass !== 'all') params.set('kelas', selectedClass);
       if (selectedStatus !== 'all') params.set('status', selectedStatus);
 
       const res = await fetch(`/api/admin/students?${params.toString()}`, {
         headers: { Authorization: `Bearer ${token}` },
+        signal: controller.signal,
       });
 
       if (res.status === 401) {
@@ -178,7 +198,14 @@ export function AdminDashboard({
       let nextStudents = data.students;
       if (isCloudAdmin) {
         try {
-          const overrides = await fetchAllCloudStudentOverrides();
+          const cache = cloudOverridesCacheRef.current;
+          const cacheValid = !forceCloudRefresh && cache && Date.now() - cache.fetchedAt < 30_000;
+          const overrides = cacheValid
+            ? cache.map
+            : await fetchAllCloudStudentOverrides();
+          if (!cacheValid) {
+            cloudOverridesCacheRef.current = { fetchedAt: Date.now(), map: overrides };
+          }
           if (overrides.size > 0) {
             nextStudents = nextStudents.map((item) =>
               mergeStudentWithCloudOverride(item, overrides.get(item.bsi))
@@ -189,16 +216,20 @@ export function AdminDashboard({
         }
       }
 
+      if (controller.signal.aborted) return;
       setStudents(nextStudents);
       setClasses(data.classes);
       setStats(data.stats);
       setPage(1);
-    } catch {
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') return;
       setNotice({ type: 'error', text: 'Gagal menghubungi server untuk memuat data.' });
     } finally {
-      setLoadingStudents(false);
+      if (!controller.signal.aborted) {
+        setLoadingStudents(false);
+      }
     }
-  }, [token, searchQuery, selectedClass, selectedStatus, isCloudAdmin, onLogout]);
+  }, [token, debouncedSearchQuery, selectedClass, selectedStatus, isCloudAdmin, onLogout]);
 
   const fetchMonitoring = useCallback(async () => {
     try {
@@ -220,12 +251,16 @@ export function AdminDashboard({
 
   useEffect(() => {
     void fetchStudents();
+    return () => {
+      fetchAbortRef.current?.abort();
+    };
   }, [fetchStudents]);
 
   useEffect(() => {
     if (cloudSyncVersion !== lastSyncVersionRef.current) {
       lastSyncVersionRef.current = cloudSyncVersion;
-      void fetchStudents();
+      cloudOverridesCacheRef.current = null;
+      void fetchStudents(true);
       setHerRefreshSignal((n) => n + 1);
     }
   }, [cloudSyncVersion, fetchStudents]);
@@ -291,7 +326,8 @@ export function AdminDashboard({
         }
       }
       if (data.stats) setStats(data.stats);
-      await fetchStudents();
+      cloudOverridesCacheRef.current = null;
+      await fetchStudents(true);
       await fetchMonitoring();
       setHerRefreshSignal((n) => n + 1);
       setNotice({
@@ -335,6 +371,57 @@ export function AdminDashboard({
       setNotice({ type: 'error', text: 'Gagal membuat file gabungan HER pdf.' });
     } finally {
       setHerPdfProgress(null);
+    }
+  }
+
+  function handleExportStudentsJson() {
+    if (students.length === 0) {
+      setNotice({
+        type: 'error',
+        text: 'Tidak ada data santri yang ditampilkan untuk diekspor ke JSON.',
+      });
+      return;
+    }
+
+    const filterParts: string[] = [];
+    if (selectedClass !== 'all') filterParts.push(`Kelas ${selectedClass}`);
+    if (selectedStatus !== 'all') filterParts.push(`Status ${selectedStatus}`);
+    if (searchQuery.trim()) filterParts.push(`Kata kunci "${searchQuery.trim()}"`);
+
+    const payload = {
+      exportedAt: new Date().toISOString(),
+      total: students.length,
+      filter: filterParts.length > 0 ? filterParts.join(', ') : 'Semua Santri',
+      students: students.map((student) => ({
+        nama: student.nama,
+        kelas: student.kelas,
+        bsi: student.bsi,
+      })),
+    };
+
+    try {
+      const jsonString = JSON.stringify(payload, null, 2);
+      const blob = new Blob([jsonString], { type: 'application/json;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const dateStamp = new Date().toISOString().slice(0, 10);
+      const classSlug =
+        selectedClass !== 'all'
+          ? `-${selectedClass.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}`
+          : '';
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = `data-siswa-kelas-bsi${classSlug}-${dateStamp}.json`;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+
+      setNotice({
+        type: 'success',
+        text: `File JSON Data Siswa (${students.length} santri: nama, kelas, BSI) berhasil diekspor.`,
+      });
+    } catch {
+      setNotice({ type: 'error', text: 'Gagal mengekspor data siswa ke format JSON.' });
     }
   }
 
@@ -879,9 +966,19 @@ export function AdminDashboard({
 
             <button
               type="button"
+              onClick={handleExportStudentsJson}
+              disabled={loadingStudents || students.length === 0}
+              className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg border border-teal-700 bg-white px-3.5 py-2 text-xs font-semibold text-teal-800 whitespace-nowrap transition hover:bg-teal-50 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              <Download className="h-3.5 w-3.5" />
+              <span>Ekspor JSON Siswa</span>
+            </button>
+
+            <button
+              type="button"
               onClick={() => void handleDownloadDisplayedHerPdf()}
               disabled={loadingStudents || Boolean(herPdfProgress)}
-              className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-emerald-700 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-emerald-800 disabled:opacity-60"
+              className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg bg-emerald-700 px-3.5 py-2 text-xs font-semibold text-white whitespace-nowrap transition hover:bg-emerald-800 disabled:opacity-60"
             >
               <Plane className="h-3.5 w-3.5" />
               <span>

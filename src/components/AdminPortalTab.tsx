@@ -1,5 +1,4 @@
 import {
-  Award,
   BookOpen,
   Calendar,
   ClipboardCheck,
@@ -14,10 +13,11 @@ import {
   ShieldCheck,
   Sparkles,
   Trash2,
+  Upload,
   User,
   Users,
 } from 'lucide-react';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import {
   DEFAULT_PORTAL_MENU_VISIBILITY,
   saveCloudAppConfig,
@@ -26,6 +26,8 @@ import {
 import type {
   AppConfig,
   DailyScheduleSession,
+  DisiplinImportSummary,
+  KonselingAdabItem,
   PerizinanItem,
   PortalAgendaItem,
   PortalAnnouncement,
@@ -49,70 +51,67 @@ interface AdminPortalTabProps {
   onAuthExpired: () => void;
 }
 
-type StudentEditorSection = 'akademik' | 'tahfidz' | 'tahsin' | 'prestasi';
+type StudentEditorSection = 'akademik' | 'buku-santri' | 'perizinan';
 
 const MENU_CONTROL_ITEMS: Array<{
-  key: PortalMenuKey;
+  id: string;
+  keys: PortalMenuKey[];
   label: string;
   desc: string;
   icon: typeof ClipboardCheck;
 }> = [
   {
-    key: 'pembelajaran',
+    id: 'pembelajaran',
+    keys: ['pembelajaran'],
     label: 'Pembelajaran',
     desc: 'Kehadiran sekolah/pesantren, grafik 6 bulan & jadwal harian',
     icon: ClipboardCheck,
   },
   {
-    key: 'tahfidz',
-    label: 'Tahfidz',
-    desc: 'Capaian juz, Peta 30 Juz & riwayat setoran hafalan',
+    id: 'buku-santri',
+    keys: ['tahfidz', 'tahsin', 'prestasi'],
+    label: 'Buku Konseling, Adab, Prestasi & Tahfidz Santri',
+    desc: 'Konseling, adab, disiplin, prestasi, capaian Tahfidz 30 Juz & Tahsin',
     icon: Sparkles,
   },
   {
-    key: 'tahsin',
-    label: 'Tahsin',
-    desc: 'Level tahsin, progres modul & catatan pengampu',
-    icon: BookOpen,
-  },
-  {
-    key: 'keuangan',
+    id: 'keuangan',
+    keys: ['keuangan'],
     label: 'Keuangan & SPP',
     desc: 'Tagihan SPP Jan–Jun, Semester Ganjil & info SiCashless',
     icon: CreditCard,
   },
   {
-    key: 'boarding',
+    id: 'boarding',
+    keys: ['boarding'],
     label: 'HER & Boarding Pass',
     desc: 'Status HER NAIK KELAS & kartu Boarding Pass HER Kelas',
     icon: Plane,
   },
   {
-    key: 'prestasi',
-    label: 'Prestasi',
-    desc: 'Catatan penghargaan & pencapaian lomba santri',
-    icon: Award,
-  },
-  {
-    key: 'agenda',
+    id: 'agenda',
+    keys: ['agenda'],
     label: 'Agenda',
     desc: 'Jadwal kegiatan akademik & agenda pesantren',
     icon: Calendar,
   },
   {
-    key: 'perizinan',
+    id: 'perizinan',
+    keys: ['perizinan'],
     label: 'Perizinan & Kesehatan',
     desc: 'Log izin pulang, kegiatan luar & pemantauan UKS',
     icon: ShieldCheck,
   },
   {
-    key: 'tanya',
+    id: 'tanya',
+    keys: ['tanya'],
     label: 'Tanya Data',
     desc: 'Pencarian cepat rincian SPP, HER & SiCashless santri',
     icon: FileSearch,
   },
   {
-    key: 'akun',
+    id: 'akun',
+    keys: ['akun'],
     label: 'Akun & Identitas',
     desc: 'Identitas resmi santri & pengaturan tema tampilan',
     icon: User,
@@ -181,7 +180,10 @@ export function AdminPortalTab({
   const [profile, setProfile] = useState<SantriPortalProfile | null>(null);
   const [loadingProfile, setLoadingProfile] = useState(false);
   const [savingProfile, setSavingProfile] = useState(false);
-  const [editorSection, setEditorSection] = useState<StudentEditorSection>('akademik');
+  const [editorSection, setEditorSection] = useState<StudentEditorSection>('buku-santri');
+  const [importingDisiplin, setImportingDisiplin] = useState(false);
+  const [lastImportSummary, setLastImportSummary] = useState<DisiplinImportSummary | null>(null);
+  const disiplinFileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     setMenuVisibility({
@@ -451,6 +453,89 @@ export function AdminPortalTab({
     }
   }
 
+  async function handleImportJsonDisiplinFile(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    if (file.size > 1_500_000) {
+      onNotice({
+        type: 'error',
+        text: 'Ukuran file JSON Disiplin terlalu besar (maksimal 1.5 MB).',
+      });
+      return;
+    }
+
+    setImportingDisiplin(true);
+    try {
+      const rawText = await file.text();
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(rawText);
+      } catch {
+        onNotice({
+          type: 'error',
+          text: 'Isi file bukan format JSON yang valid. Pastikan file berasal dari ekspor Adm. Ngajar.',
+        });
+        return;
+      }
+
+      const res = await fetch('/api/admin/portal/import-disiplin', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(parsed),
+      });
+      if (res.status === 401) {
+        onAuthExpired();
+        return;
+      }
+
+      const data = (await res.json()) as {
+        summary?: DisiplinImportSummary;
+        updatedBsis?: string[];
+        error?: string;
+      };
+      if (!res.ok || !data.summary) {
+        onNotice({
+          type: 'error',
+          text: data.error || 'Gagal mengimpor file JSON Disiplin.',
+        });
+        return;
+      }
+
+      setLastImportSummary(data.summary);
+
+      // Refresh selected student profile if updated (or reload current)
+      if (selectedBsi) {
+        const profRes = await fetch(
+          `/api/admin/portal/student/${encodeURIComponent(selectedBsi)}`,
+          { headers: { Authorization: `Bearer ${token}` } }
+        );
+        if (profRes.ok) {
+          const profData = (await profRes.json()) as { profile?: SantriPortalProfile };
+          if (profData.profile) {
+            setProfile(profData.profile);
+          }
+        }
+      }
+
+      onNotice({
+        type: 'success',
+        text: `Impor JSON Disiplin selesai: ${data.summary.matchedCount} dari ${data.summary.importedCount} santri berhasil diperbarui.`,
+      });
+    } catch {
+      onNotice({
+        type: 'error',
+        text: 'Gagal menghubungi server saat mengimpor JSON Disiplin.',
+      });
+    } finally {
+      setImportingDisiplin(false);
+    }
+  }
+
   function addAnnouncement() {
     if (!content) return;
     const next: PortalAnnouncement = {
@@ -592,7 +677,27 @@ export function AdminPortalTab({
     });
   }
 
-  const activeMenuCount = Object.values(menuVisibility).filter(Boolean).length;
+  function addKonselingAdabRow() {
+    if (!profile) return;
+    const nextRow: KonselingAdabItem = {
+      id: `ka-${Date.now()}`,
+      date: 'Desember 2026',
+      category: 'Adab',
+      title: 'Catatan Konseling / Adab Baru',
+      points: 0,
+      status: 'Pembinaan',
+      counselor: 'Pembina / Konselor',
+      note: 'Deskripsi pembinaan adab atau disiplin santri.',
+    };
+    setProfile({
+      ...profile,
+      konselingAdab: [nextRow, ...(profile.konselingAdab ?? [])],
+    });
+  }
+
+  const activeMenuCount = MENU_CONTROL_ITEMS.filter((item) =>
+    item.keys.some((key) => menuVisibility[key] !== false)
+  ).length;
   const schoolPct = profile
     ? Math.round((profile.schoolAttendanceDone / Math.max(1, profile.schoolAttendanceTotal)) * 100)
     : 0;
@@ -652,7 +757,7 @@ export function AdminPortalTab({
         {confirmResetPortal && (
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-rose-200 bg-rose-50/80 px-4 py-3 text-xs text-rose-900">
             <p className="font-medium">
-              Reset &amp; kosongkan seluruh data Pembelajaran, Tahfidz, Tahsin, Prestasi, Perizinan, Pengumuman, Berita &amp; Agenda ke default? Data Keuangan (SPP/SiCashless) dan Boarding Pass tetap aman.
+              Reset &amp; kosongkan seluruh data Pembelajaran, Buku Konseling, Adab, Prestasi &amp; Tahfidz Santri, Perizinan, Pengumuman, Berita &amp; Agenda ke default? Data Keuangan (SPP/SiCashless) dan Boarding Pass tetap aman.
             </p>
             <div className="flex items-center gap-2 shrink-0">
               <button
@@ -675,19 +780,23 @@ export function AdminPortalTab({
           </div>
         )}
 
-        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-5">
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
           {MENU_CONTROL_ITEMS.map((item) => {
             const Icon = item.icon;
-            const enabled = menuVisibility[item.key] !== false;
+            const enabled = item.keys.some((key) => menuVisibility[key] !== false);
             return (
               <button
-                key={item.key}
+                key={item.id}
                 type="button"
                 onClick={() =>
-                  setMenuVisibility((prev) => ({
-                    ...prev,
-                    [item.key]: !(prev[item.key] !== false),
-                  }))
+                  setMenuVisibility((prev) => {
+                    const nextVal = !item.keys.some((key) => prev[key] !== false);
+                    const updated = { ...prev };
+                    for (const key of item.keys) {
+                      updated[key] = nextVal;
+                    }
+                    return updated;
+                  })
                 }
                 aria-pressed={enabled}
                 className={`flex flex-col justify-between rounded-xl border p-3 text-left transition ${
@@ -736,23 +845,58 @@ export function AdminPortalTab({
             <Users className="h-4 w-4 shrink-0 text-teal-700" />
             <div>
               <h2 className="text-sm font-semibold text-slate-900">
-                Data Akademik & Tahfidz Per Santri
+                Buku Konseling, Adab, Prestasi &amp; Tahfidz Santri
               </h2>
               <p className="text-xs text-slate-500">
-                Kelola detail kehadiran sekolah/pesantren, tren 6 bulan, jadwal harian, Peta 30 Juz, riwayat setoran, tahsin, prestasi & perizinan per santri.
+                Kelola konseling, adab, disiplin, prestasi, Tahfidz 30 Juz, Tahsin, akademik &amp; perizinan per santri — atau impor langsung dari JSON Disiplin aplikasi Adm. Ngajar.
               </p>
             </div>
           </div>
 
-          <button
-            type="submit"
-            disabled={loadingProfile || savingProfile || !profile}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-teal-700 px-4 py-2 text-xs font-semibold text-white whitespace-nowrap shrink-0 transition hover:bg-teal-800 disabled:opacity-60"
-          >
-            <Save className="h-3.5 w-3.5" />
-            <span>{savingProfile ? 'Menyimpan...' : 'Simpan Data Santri'}</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              ref={disiplinFileInputRef}
+              type="file"
+              accept="application/json,.json"
+              onChange={(e) => void handleImportJsonDisiplinFile(e)}
+              className="hidden"
+              aria-label="Pilih file JSON Disiplin dari Adm. Ngajar"
+            />
+            <button
+              type="button"
+              onClick={() => disiplinFileInputRef.current?.click()}
+              disabled={importingDisiplin}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-teal-700 bg-white px-3.5 py-2 text-xs font-semibold text-teal-800 whitespace-nowrap shrink-0 transition hover:bg-teal-50 disabled:opacity-60"
+            >
+              <Upload className="h-3.5 w-3.5" />
+              <span>{importingDisiplin ? 'Mengimpor...' : 'JSON Disiplin'}</span>
+            </button>
+            <button
+              type="submit"
+              disabled={loadingProfile || savingProfile || !profile}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-teal-700 px-4 py-2 text-xs font-semibold text-white whitespace-nowrap shrink-0 transition hover:bg-teal-800 disabled:opacity-60"
+            >
+              <Save className="h-3.5 w-3.5" />
+              <span>{savingProfile ? 'Menyimpan...' : 'Simpan Data Santri'}</span>
+            </button>
+          </div>
         </div>
+
+        {lastImportSummary && (
+          <div className="rounded-lg border border-emerald-200 bg-emerald-50/70 px-3.5 py-2.5 text-xs text-emerald-900">
+            <p className="font-semibold">
+              Impor JSON Disiplin ({lastImportSummary.sourceApp}): {lastImportSummary.matchedCount} dari{' '}
+              {lastImportSummary.importedCount} santri diperbarui.
+            </p>
+            {lastImportSummary.unmatchedBsi.length > 0 && (
+              <p className="mt-0.5 text-[11px] text-amber-800">
+                Tidak cocok ({lastImportSummary.unmatchedBsi.length}):{' '}
+                {lastImportSummary.unmatchedBsi.slice(0, 8).join(', ')}
+                {lastImportSummary.unmatchedBsi.length > 8 ? '…' : ''}
+              </p>
+            )}
+          </div>
+        )}
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div className="relative">
@@ -811,10 +955,12 @@ export function AdminPortalTab({
         <div className="flex flex-wrap gap-1.5 border-b border-slate-200 pb-3">
           {(
             [
+              {
+                id: 'buku-santri',
+                label: 'Buku Konseling, Adab, Prestasi & Tahfidz Santri',
+              },
               { id: 'akademik', label: 'Akademik & Kehadiran' },
-              { id: 'tahfidz', label: 'Tahfidz & Peta 30 Juz' },
-              { id: 'tahsin', label: 'Tahsin Al-Qur’an' },
-              { id: 'prestasi', label: 'Prestasi & Perizinan' },
+              { id: 'perizinan', label: 'Perizinan & Kesehatan' },
             ] as const
           ).map((tab) => {
             const active = editorSection === tab.id;
@@ -1078,9 +1224,186 @@ export function AdminPortalTab({
               </div>
             )}
 
-            {/* SUB-SECTION B: TAHFIDZ & PETA 30 JUZ + SETORAN */}
-            {editorSection === 'tahfidz' && (
-              <div className="space-y-5">
+            {/* UNIFIED SECTION: BUKU KONSELING, ADAB, PRESTASI & TAHFIDZ SANTRI */}
+            {editorSection === 'buku-santri' && (
+              <div className="space-y-6">
+                {/* 1. Buku Konseling & Adab */}
+                <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/40 p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h3 className="text-xs font-semibold text-slate-900">
+                        Buku Konseling, Adab &amp; Disiplin Santri
+                      </h3>
+                      <p className="text-[11px] text-slate-500">
+                        Catatan pembinaan adab, konseling, disiplin, dan apresiasi (dapat diimpor lewat tombol JSON Disiplin dari Adm. Ngajar).
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={addKonselingAdabRow}
+                      className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-medium text-slate-700 whitespace-nowrap shrink-0 hover:border-teal-600 hover:text-teal-700"
+                    >
+                      <Plus className="h-3 w-3" />
+                      <span>Tambah Catatan</span>
+                    </button>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-medium text-slate-700">
+                      Ringkasan Adab &amp; Akhlak Santri
+                    </label>
+                    <textarea
+                      rows={2}
+                      value={profile.adabNote ?? ''}
+                      onChange={(e) => setProfile({ ...profile, adabNote: e.target.value })}
+                      placeholder="Ringkasan perkembangan adab, akhlak, dan kedisiplinan santri..."
+                      className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900"
+                    />
+                  </div>
+
+                  {(!profile.konselingAdab || profile.konselingAdab.length === 0) ? (
+                    <p className="text-xs text-slate-500">
+                      Belum ada log konseling/adab/disiplin. Klik &ldquo;Tambah Catatan&rdquo; atau impor &ldquo;JSON Disiplin&rdquo;.
+                    </p>
+                  ) : (
+                    <div className="space-y-2.5">
+                      {profile.konselingAdab.map((item, idx) => (
+                        <div
+                          key={item.id}
+                          className="grid grid-cols-1 gap-2 rounded-lg border border-slate-200 bg-white p-3 sm:grid-cols-12"
+                        >
+                          <select
+                            value={item.category}
+                            onChange={(e) =>
+                              setProfile({
+                                ...profile,
+                                konselingAdab: (profile.konselingAdab ?? []).map((x, i) =>
+                                  i === idx
+                                    ? { ...x, category: e.target.value as KonselingAdabItem['category'] }
+                                    : x
+                                ),
+                              })
+                            }
+                            className="rounded border border-slate-300 bg-white px-2 py-1.5 text-xs sm:col-span-2"
+                          >
+                            <option value="Konseling">Konseling</option>
+                            <option value="Adab">Adab</option>
+                            <option value="Disiplin">Disiplin</option>
+                            <option value="Apresiasi">Apresiasi</option>
+                          </select>
+                          <input
+                            type="text"
+                            value={item.title}
+                            onChange={(e) =>
+                              setProfile({
+                                ...profile,
+                                konselingAdab: (profile.konselingAdab ?? []).map((x, i) =>
+                                  i === idx ? { ...x, title: e.target.value } : x
+                                ),
+                              })
+                            }
+                            placeholder="Judul / Jenis Catatan"
+                            className="rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs sm:col-span-4"
+                          />
+                          <input
+                            type="text"
+                            value={item.date}
+                            onChange={(e) =>
+                              setProfile({
+                                ...profile,
+                                konselingAdab: (profile.konselingAdab ?? []).map((x, i) =>
+                                  i === idx ? { ...x, date: e.target.value } : x
+                                ),
+                              })
+                            }
+                            placeholder="Tanggal"
+                            className="rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs sm:col-span-2"
+                          />
+                          <input
+                            type="number"
+                            value={item.points ?? 0}
+                            onChange={(e) =>
+                              setProfile({
+                                ...profile,
+                                konselingAdab: (profile.konselingAdab ?? []).map((x, i) =>
+                                  i === idx ? { ...x, points: Number(e.target.value) || 0 } : x
+                                ),
+                              })
+                            }
+                            placeholder="Poin"
+                            className="rounded border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs sm:col-span-1"
+                          />
+                          <input
+                            type="text"
+                            value={item.status ?? ''}
+                            onChange={(e) =>
+                              setProfile({
+                                ...profile,
+                                konselingAdab: (profile.konselingAdab ?? []).map((x, i) =>
+                                  i === idx ? { ...x, status: e.target.value } : x
+                                ),
+                              })
+                            }
+                            placeholder="Status"
+                            className="rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs sm:col-span-2"
+                          />
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setProfile({
+                                ...profile,
+                                konselingAdab: (profile.konselingAdab ?? []).filter((_, i) => i !== idx),
+                              })
+                            }
+                            aria-label="Hapus catatan konseling"
+                            className="flex items-center justify-center rounded border border-slate-200 bg-white p-1.5 text-slate-400 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-600 sm:col-span-1"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                          <input
+                            type="text"
+                            value={item.counselor ?? ''}
+                            onChange={(e) =>
+                              setProfile({
+                                ...profile,
+                                konselingAdab: (profile.konselingAdab ?? []).map((x, i) =>
+                                  i === idx ? { ...x, counselor: e.target.value } : x
+                                ),
+                              })
+                            }
+                            placeholder="Pembina / Konselor"
+                            className="rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs sm:col-span-4"
+                          />
+                          <input
+                            type="text"
+                            value={item.note}
+                            onChange={(e) =>
+                              setProfile({
+                                ...profile,
+                                konselingAdab: (profile.konselingAdab ?? []).map((x, i) =>
+                                  i === idx ? { ...x, note: e.target.value } : x
+                                ),
+                              })
+                            }
+                            placeholder="Keterangan / tindak lanjut pembinaan"
+                            className="rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs sm:col-span-8"
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* 2. Tahfidz & Peta 30 Juz + Riwayat Setoran */}
+                <div className="space-y-5 rounded-xl border border-slate-200 p-4">
+                  <div>
+                    <h3 className="text-xs font-semibold text-slate-900">
+                      Tahfidz &amp; Peta 30 Juz
+                    </h3>
+                    <p className="text-[11px] text-slate-500">
+                      Capaian hafalan, peta interaktif 30 juz, dan riwayat setoran.
+                    </p>
+                  </div>
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                   <div>
                     <label className="block text-xs font-medium text-slate-700">
@@ -1339,16 +1662,23 @@ export function AdminPortalTab({
                     ))}
                   </div>
                 </div>
-              </div>
-            )}
+                </div>
 
-            {/* SUB-SECTION C: TAHSIN AL-QUR'AN */}
-            {editorSection === 'tahsin' && (
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-                <div className="sm:col-span-3">
-                  <label className="block text-xs font-medium text-slate-700">
-                    Level / Tingkatan Tahsin
-                  </label>
+                {/* 3. Tahsin Al-Qur'an */}
+                <div className="space-y-4 rounded-xl border border-slate-200 p-4">
+                  <div>
+                    <h3 className="text-xs font-semibold text-slate-900">
+                      Tahsin Al-Qur&apos;an
+                    </h3>
+                    <p className="text-[11px] text-slate-500">
+                      Level, progres modul, dan catatan evaluasi tajwid &amp; makhraj.
+                    </p>
+                  </div>
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                    <div className="sm:col-span-3">
+                      <label className="block text-xs font-medium text-slate-700">
+                        Level / Tingkatan Tahsin
+                      </label>
                   <input
                     type="text"
                     value={profile.tahsinLevel}
@@ -1408,17 +1738,14 @@ export function AdminPortalTab({
                     onChange={(e) => setProfile({ ...profile, tahsinNote: e.target.value })}
                     className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
                   />
+                  </div>
+                  </div>
                 </div>
-              </div>
-            )}
 
-            {/* SUB-SECTION D: PRESTASI & PERIZINAN */}
-            {editorSection === 'prestasi' && (
-              <div className="space-y-6">
-                {/* Prestasi */}
-                <div className="space-y-2.5">
+                {/* 4. Prestasi Santri */}
+                <div className="space-y-2.5 rounded-xl border border-slate-200 p-4">
                   <div className="flex items-center justify-between gap-2">
-                    <h3 className="text-xs font-semibold text-slate-800">
+                    <h3 className="text-xs font-semibold text-slate-900">
                       Catatan Prestasi Santri
                     </h3>
                     <button
@@ -1513,13 +1840,16 @@ export function AdminPortalTab({
                     </div>
                   )}
                 </div>
+              </div>
+            )}
 
-                {/* Perizinan & Kesehatan */}
-                <div className="space-y-2.5 border-t border-slate-100 pt-4">
-                  <div className="flex items-center justify-between gap-2">
-                    <h3 className="text-xs font-semibold text-slate-800">
-                      Riwayat Perizinan & Kesehatan
-                    </h3>
+            {/* PERIZINAN & KESEHATAN */}
+            {editorSection === 'perizinan' && (
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-xs font-semibold text-slate-800">
+                    Riwayat Perizinan &amp; Kesehatan
+                  </h3>
                     <button
                       type="button"
                       onClick={addPerizinanRow}
@@ -1619,7 +1949,6 @@ export function AdminPortalTab({
                       ))}
                     </div>
                   )}
-                </div>
               </div>
             )}
           </div>

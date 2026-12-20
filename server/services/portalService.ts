@@ -2,12 +2,16 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import type {
+  DisiplinImportSummary,
+  KonselingAdabItem,
   PortalAgendaItem,
   PortalAnnouncement,
   PortalContent,
   PortalNewsItem,
+  PrestasiItem,
   SantriPortalProfile,
   SantriRecord,
+  TahfidzSetoranItem,
 } from '../../src/types/adm.ts';
 
 function getPortalDataDir(): string {
@@ -160,7 +164,9 @@ function readPortalStore(): PersistedPortalStore {
 function writePortalStore(store: PersistedPortalStore): void {
   const file = getPortalFile();
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, JSON.stringify(store, null, 2), 'utf-8');
+  const tmpFile = `${file}.${process.pid}.${Date.now()}.tmp`;
+  fs.writeFileSync(tmpFile, JSON.stringify(store, null, 2), 'utf-8');
+  fs.renameSync(tmpFile, file);
 }
 
 export function getPortalContent(): PortalContent {
@@ -317,6 +323,8 @@ export function buildDefaultStudentPortalProfile(
     tahsinCompletedModules: 6,
     tahsinTotalModules: 8,
     tahsinNote: 'Bacaan tartil baik, lanjutkan latihan ghunnah dan idgham.',
+    adabNote: 'Menunjukkan sikap santun, tertib ibadah, dan disiplin mengikuti halaqah.',
+    konselingAdab: [],
     prestasi: [
       {
         id: 'pres-1',
@@ -398,6 +406,8 @@ export function buildEmptyStudentPortalProfile(bsi: string): SantriPortalProfile
     tahsinCompletedModules: 0,
     tahsinTotalModules: 0,
     tahsinNote: '',
+    adabNote: '',
+    konselingAdab: [],
     prestasi: [],
     perizinan: [],
     dailySchedule: [],
@@ -435,12 +445,70 @@ export function getStudentPortalProfile(
   const store = readPortalStore();
   const saved = store.studentProfiles[cleanBsi];
   if (saved) {
-    return saved;
+    return {
+      ...saved,
+      adabNote: typeof saved.adabNote === 'string' ? saved.adabNote : '',
+      konselingAdab: Array.isArray(saved.konselingAdab) ? saved.konselingAdab : [],
+    };
   }
   if (store.emptyMode) {
     return buildEmptyStudentPortalProfile(cleanBsi);
   }
   return buildDefaultStudentPortalProfile(cleanBsi, student);
+}
+
+function sanitizeKonselingAdabList(raw: unknown): KonselingAdabItem[] {
+  if (!Array.isArray(raw)) return [];
+  const validCategories: ReadonlySet<KonselingAdabItem['category']> = new Set([
+    'Konseling',
+    'Adab',
+    'Disiplin',
+    'Apresiasi',
+  ]);
+  return raw
+    .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
+    .slice(0, 40)
+    .map((item, idx) => {
+      const rawCat = String(item.category ?? item.kategori ?? 'Konseling').trim();
+      let category: KonselingAdabItem['category'] = 'Konseling';
+      if (validCategories.has(rawCat as KonselingAdabItem['category'])) {
+        category = rawCat as KonselingAdabItem['category'];
+      } else if (/adab|akhlak/i.test(rawCat)) {
+        category = 'Adab';
+      } else if (/disiplin|pelanggaran|poin/i.test(rawCat)) {
+        category = 'Disiplin';
+      } else if (/apresiasi|positif|teladan|pujian/i.test(rawCat)) {
+        category = 'Apresiasi';
+      }
+
+      const rawPoints = item.points ?? item.poin;
+      const points =
+        typeof rawPoints === 'number' && Number.isFinite(rawPoints)
+          ? Math.max(-1000, Math.min(1000, Math.trunc(rawPoints)))
+          : typeof rawPoints === 'string' && /^-?\d+$/.test(rawPoints.trim())
+            ? Math.max(-1000, Math.min(1000, Number(rawPoints.trim())))
+            : undefined;
+
+      return {
+        id:
+          typeof item.id === 'string' && item.id.trim()
+            ? item.id.trim().slice(0, 48)
+            : `ka-${Date.now()}-${idx}`,
+        date: String(item.date ?? item.tanggal ?? '').trim().slice(0, 40),
+        category,
+        title: String(item.title ?? item.judul ?? item.jenis ?? item.kasus ?? 'Catatan Pembinaan')
+          .trim()
+          .slice(0, 120),
+        ...(points !== undefined ? { points } : {}),
+        status: String(item.status ?? '').trim().slice(0, 40),
+        note: String(item.note ?? item.catatan ?? item.keterangan ?? item.tindakLanjut ?? '')
+          .trim()
+          .slice(0, 280),
+        counselor: String(item.counselor ?? item.pembina ?? item.ustadz ?? item.konselor ?? '')
+          .trim()
+          .slice(0, 80),
+      };
+    });
 }
 
 export function updateStudentPortalProfile(
@@ -510,6 +578,17 @@ export function updateStudentPortalProfile(
       typeof patch.tahsinNote === 'string'
         ? patch.tahsinNote.trim().slice(0, 240)
         : existing.tahsinNote,
+    adabNote:
+      typeof patch.adabNote === 'string'
+        ? patch.adabNote.trim().slice(0, 320)
+        : typeof existing.adabNote === 'string'
+          ? existing.adabNote
+          : '',
+    konselingAdab: Array.isArray(patch.konselingAdab)
+      ? sanitizeKonselingAdabList(patch.konselingAdab)
+      : Array.isArray(existing.konselingAdab)
+        ? existing.konselingAdab
+        : [],
     prestasi: Array.isArray(patch.prestasi)
       ? patch.prestasi.slice(0, 20).map((item, idx) => ({
           id: typeof item?.id === 'string' && item.id.trim() ? item.id.trim().slice(0, 40) : `pr-${Date.now()}-${idx}`,
@@ -590,4 +669,338 @@ export function updateStudentPortalProfile(
   store.studentProfiles[cleanBsi] = next;
   writePortalStore(store);
   return next;
+}
+
+const MAX_DISIPLIN_IMPORT_RECORDS = 1000;
+
+function normalizeDigits(val: unknown): string {
+  return String(val ?? '').replace(/\D/g, '');
+}
+
+function asRecord(val: unknown): Record<string, unknown> | null {
+  return val && typeof val === 'object' && !Array.isArray(val)
+    ? (val as Record<string, unknown>)
+    : null;
+}
+
+function toSafeSetoranList(raw: unknown): TahfidzSetoranItem[] | null {
+  if (!Array.isArray(raw)) return null;
+  return raw
+    .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
+    .slice(0, 30)
+    .map((item, idx) => {
+      const rawType = String(item.type ?? item.jenis ?? 'Hafalan Baru').trim();
+      const type: TahfidzSetoranItem['type'] =
+        rawType === 'Murajaah Wajib' || rawType === 'Murajaah' || rawType === "Tasmi'"
+          ? rawType
+          : 'Hafalan Baru';
+      const rawAyat = item.ayatCount ?? item.jumlahAyat ?? item.ayat;
+      const ayatCount =
+        typeof rawAyat === 'number' && Number.isFinite(rawAyat)
+          ? Math.max(0, Math.trunc(rawAyat))
+          : 0;
+      return {
+        id:
+          typeof item.id === 'string' && item.id.trim()
+            ? item.id.trim().slice(0, 40)
+            : `imp-st-${Date.now()}-${idx}`,
+        date: String(item.date ?? item.tanggal ?? '').trim().slice(0, 40),
+        type,
+        surahRange: String(item.surahRange ?? item.surah ?? item.materi ?? '').trim().slice(0, 120),
+        ayatCount,
+        score: String(item.score ?? item.nilai ?? '').trim().slice(0, 40),
+        note: String(item.note ?? item.catatan ?? '').trim().slice(0, 200),
+      };
+    });
+}
+
+function toSafePrestasiList(raw: unknown): PrestasiItem[] | null {
+  if (!Array.isArray(raw)) return null;
+  return raw
+    .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
+    .slice(0, 25)
+    .map((item, idx) => ({
+      id:
+        typeof item.id === 'string' && item.id.trim()
+          ? item.id.trim().slice(0, 40)
+          : `imp-pr-${Date.now()}-${idx}`,
+      title: String(item.title ?? item.judul ?? item.prestasi ?? '').trim().slice(0, 120),
+      level: String(item.level ?? item.tingkat ?? '').trim().slice(0, 80),
+      date: String(item.date ?? item.tanggal ?? '').trim().slice(0, 40),
+      organizer: String(item.organizer ?? item.penyelenggara ?? '').trim().slice(0, 120),
+    }));
+}
+
+export function importJsonDisiplin(
+  rawPayload: unknown,
+  knownStudents: SantriRecord[]
+): { summary: DisiplinImportSummary; updatedBsis: string[]; error?: string } {
+  let rows: unknown[] = [];
+  let sourceApp = 'Adm. Ngajar';
+
+  if (Array.isArray(rawPayload)) {
+    rows = rawPayload;
+  } else {
+    const obj = asRecord(rawPayload);
+    if (!obj) {
+      return {
+        summary: {
+          importedCount: 0,
+          matchedCount: 0,
+          unmatchedBsi: [],
+          sourceApp,
+          importedAt: new Date().toISOString(),
+        },
+        updatedBsis: [],
+        error: 'Format JSON Disiplin tidak valid. Gunakan array data siswa atau objek dengan properti students/data/records.',
+      };
+    }
+
+    if (typeof obj.sourceApp === 'string' && obj.sourceApp.trim()) {
+      sourceApp = obj.sourceApp.trim().slice(0, 60);
+    } else if (typeof obj.source === 'string' && obj.source.trim()) {
+      sourceApp = obj.source.trim().slice(0, 60);
+    }
+
+    const candidate = obj.students ?? obj.data ?? obj.records ?? obj.santri;
+    if (Array.isArray(candidate)) {
+      rows = candidate;
+    } else {
+      // Allow single-student JSON object import
+      if (obj.bsi || obj.noBsi || obj.nomorBsi || obj.BSI || obj.nama) {
+        rows = [obj];
+      } else {
+        return {
+          summary: {
+            importedCount: 0,
+            matchedCount: 0,
+            unmatchedBsi: [],
+            sourceApp,
+            importedAt: new Date().toISOString(),
+          },
+          updatedBsis: [],
+          error: 'JSON Disiplin tidak memuat daftar siswa (students/data/records) yang valid.',
+        };
+      }
+    }
+  }
+
+  if (rows.length === 0) {
+    return {
+      summary: {
+        importedCount: 0,
+        matchedCount: 0,
+        unmatchedBsi: [],
+        sourceApp,
+        importedAt: new Date().toISOString(),
+      },
+      updatedBsis: [],
+      error: 'File JSON Disiplin kosong (tidak ada baris data siswa).',
+    };
+  }
+
+  if (rows.length > MAX_DISIPLIN_IMPORT_RECORDS) {
+    return {
+      summary: {
+        importedCount: 0,
+        matchedCount: 0,
+        unmatchedBsi: [],
+        sourceApp,
+        importedAt: new Date().toISOString(),
+      },
+      updatedBsis: [],
+      error: `Maksimal ${MAX_DISIPLIN_IMPORT_RECORDS} data siswa dalam sekali impor JSON Disiplin.`,
+    };
+  }
+
+  // Build safe Map lookups (avoids prototype pollution)
+  const byBsiDigits = new Map<string, SantriRecord>();
+  const byVaDigits = new Map<string, SantriRecord>();
+  const byNameLower = new Map<string, SantriRecord>();
+
+  for (const s of knownStudents) {
+    const bsiD = normalizeDigits(s.bsi);
+    if (bsiD) byBsiDigits.set(bsiD, s);
+    const vaD = normalizeDigits(s.rekBsiva);
+    if (vaD) byVaDigits.set(vaD, s);
+    const nameKey = s.nama.trim().toLowerCase();
+    if (nameKey && !byNameLower.has(nameKey)) {
+      byNameLower.set(nameKey, s);
+    }
+  }
+
+  const store = readPortalStore();
+  const unmatchedBsi: string[] = [];
+  const updatedBsis: string[] = [];
+  let matchedCount = 0;
+
+  for (const rawRow of rows) {
+    const row = asRecord(rawRow);
+    if (!row) continue;
+
+    const rawBsi = row.bsi ?? row.noBsi ?? row.nomorBsi ?? row.BSI ?? '';
+    const bsiDigits = normalizeDigits(rawBsi);
+    const rawName = String(row.nama ?? row.name ?? row.namaSantri ?? '').trim();
+
+    let matched: SantriRecord | undefined;
+    if (bsiDigits) {
+      matched = byBsiDigits.get(bsiDigits) ?? byVaDigits.get(bsiDigits);
+    }
+    if (!matched && rawName) {
+      matched = byNameLower.get(rawName.toLowerCase());
+    }
+
+    if (!matched) {
+      const label = String(rawBsi || rawName || '(tanpa BSI)').trim().slice(0, 60);
+      if (unmatchedBsi.length < 20) unmatchedBsi.push(label);
+      continue;
+    }
+
+    const cleanBsi = matched.bsi.trim().replace(/\s+/g, '');
+    if (!cleanBsi || cleanBsi === '__proto__' || cleanBsi === 'constructor' || cleanBsi === 'prototype') {
+      continue;
+    }
+
+    matchedCount += 1;
+    const existing =
+      store.studentProfiles[cleanBsi] ??
+      (store.emptyMode
+        ? buildEmptyStudentPortalProfile(cleanBsi)
+        : buildDefaultStudentPortalProfile(cleanBsi, matched));
+
+    // Merge Buku Konseling & Adab entries from multiple supported alias keys
+    const combinedKonseling: unknown[] = [];
+    for (const key of ['konselingAdab', 'konseling', 'adab', 'disiplin', 'catatanKonseling', 'catatanAdab', 'pelanggaran'] as const) {
+      const val = row[key];
+      if (Array.isArray(val)) {
+        combinedKonseling.push(...val);
+      } else if (typeof val === 'string' && val.trim()) {
+        combinedKonseling.push({
+          category:
+            key === 'adab' || key === 'catatanAdab'
+              ? 'Adab'
+              : key === 'disiplin' || key === 'pelanggaran'
+                ? 'Disiplin'
+                : 'Konseling',
+          title:
+            key === 'adab' || key === 'catatanAdab'
+              ? 'Catatan Adab'
+              : key === 'disiplin' || key === 'pelanggaran'
+                ? 'Catatan Disiplin'
+                : 'Catatan Konseling',
+          note: val.trim(),
+          date: '',
+        });
+      }
+    }
+
+    const adabNoteRaw = row.adabNote ?? row.catatanUmum ?? row.ringkasanAdab;
+    const tahfidzObj = asRecord(row.tahfidz);
+    const tahsinObj = asRecord(row.tahsin);
+
+    const nextPrestasi = toSafePrestasiList(row.prestasi ?? row.achievements);
+    const nextSetoran = toSafeSetoranList(
+      tahfidzObj?.setoranHistory ?? tahfidzObj?.setoran ?? row.setoranHistory ?? row.setoran
+    );
+
+    const rawTahfidzPct = tahfidzObj?.percent ?? tahfidzObj?.tahfidzPercent ?? row.tahfidzPercent;
+    const rawTahfidzJuz =
+      tahfidzObj?.juzCompleted ?? tahfidzObj?.tahfidzJuzCompleted ?? row.tahfidzJuzCompleted;
+    const rawTahfidzAyat =
+      tahfidzObj?.totalAyat ?? tahfidzObj?.tahfidzTotalAyat ?? row.tahfidzTotalAyat;
+    const rawLastSurah =
+      tahfidzObj?.lastSurah ?? tahfidzObj?.tahfidzLastSurah ?? row.tahfidzLastSurah;
+    const rawNextTarget =
+      tahfidzObj?.nextTarget ?? tahfidzObj?.tahfidzNextTarget ?? row.tahfidzNextTarget;
+    const rawJuzStatuses = tahfidzObj?.juzStatuses ?? row.juzStatuses;
+
+    const rawTahsinLevel = tahsinObj?.level ?? tahsinObj?.tahsinLevel ?? row.tahsinLevel;
+    const rawTahsinDone =
+      tahsinObj?.completedModules ?? tahsinObj?.tahsinCompletedModules ?? row.tahsinCompletedModules;
+    const rawTahsinTotal =
+      tahsinObj?.totalModules ?? tahsinObj?.tahsinTotalModules ?? row.tahsinTotalModules;
+    const rawTahsinNote = tahsinObj?.note ?? tahsinObj?.tahsinNote ?? row.tahsinNote;
+
+    const nextProfile: SantriPortalProfile = {
+      ...existing,
+      adabNote:
+        typeof adabNoteRaw === 'string'
+          ? adabNoteRaw.trim().slice(0, 320)
+          : typeof existing.adabNote === 'string'
+            ? existing.adabNote
+            : '',
+      konselingAdab:
+        combinedKonseling.length > 0
+          ? sanitizeKonselingAdabList(combinedKonseling)
+          : Array.isArray(existing.konselingAdab)
+            ? existing.konselingAdab
+            : [],
+      prestasi: nextPrestasi !== null ? nextPrestasi : existing.prestasi,
+      tahfidzPercent:
+        typeof rawTahfidzPct === 'number' && Number.isFinite(rawTahfidzPct)
+          ? Math.min(100, Math.max(0, Number(rawTahfidzPct)))
+          : existing.tahfidzPercent,
+      tahfidzJuzCompleted:
+        typeof rawTahfidzJuz === 'number' && Number.isFinite(rawTahfidzJuz)
+          ? Math.min(30, Math.max(0, Number(rawTahfidzJuz)))
+          : existing.tahfidzJuzCompleted,
+      tahfidzTotalAyat:
+        typeof rawTahfidzAyat === 'number' && Number.isFinite(rawTahfidzAyat)
+          ? Math.max(0, Math.trunc(rawTahfidzAyat))
+          : existing.tahfidzTotalAyat,
+      tahfidzLastSurah:
+        typeof rawLastSurah === 'string' && rawLastSurah.trim()
+          ? rawLastSurah.trim().slice(0, 120)
+          : existing.tahfidzLastSurah,
+      tahfidzNextTarget:
+        typeof rawNextTarget === 'string' && rawNextTarget.trim()
+          ? rawNextTarget.trim().slice(0, 120)
+          : existing.tahfidzNextTarget,
+      juzStatuses: Array.isArray(rawJuzStatuses)
+        ? Array.from({ length: 30 }, (_, idx) => {
+            const found = (rawJuzStatuses as Array<Record<string, unknown>>).find(
+              (item) => item?.juz === idx + 1
+            ) ?? (rawJuzStatuses as Array<Record<string, unknown>>)[idx];
+            const st = found?.status;
+            const status =
+              st === 'tasmi' || st === 'full' || st === 'partial' ? st : 'empty';
+            return { juz: idx + 1, status };
+          })
+        : existing.juzStatuses,
+      setoranHistory: nextSetoran !== null ? nextSetoran : existing.setoranHistory,
+      tahsinLevel:
+        typeof rawTahsinLevel === 'string' && rawTahsinLevel.trim()
+          ? rawTahsinLevel.trim().slice(0, 100)
+          : existing.tahsinLevel,
+      tahsinCompletedModules:
+        typeof rawTahsinDone === 'number' && Number.isFinite(rawTahsinDone)
+          ? Math.max(0, Math.trunc(rawTahsinDone))
+          : existing.tahsinCompletedModules,
+      tahsinTotalModules:
+        typeof rawTahsinTotal === 'number' && Number.isFinite(rawTahsinTotal)
+          ? Math.max(0, Math.trunc(rawTahsinTotal))
+          : existing.tahsinTotalModules,
+      tahsinNote:
+        typeof rawTahsinNote === 'string'
+          ? rawTahsinNote.trim().slice(0, 240)
+          : existing.tahsinNote,
+      updatedAt: new Date().toISOString(),
+    };
+
+    store.studentProfiles[cleanBsi] = nextProfile;
+    updatedBsis.push(cleanBsi);
+  }
+
+  writePortalStore(store);
+
+  return {
+    summary: {
+      importedCount: rows.length,
+      matchedCount,
+      unmatchedBsi,
+      sourceApp,
+      importedAt: new Date().toISOString(),
+    },
+    updatedBsis,
+  };
 }

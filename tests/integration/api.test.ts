@@ -300,4 +300,92 @@ describe('adm 2027 API Integration Tests (Walsan & Admin)', () => {
     expect(walsanBoarding.body.student.herKelas).toBe('4,020,000');
     expect(walsanBoarding.body.student.herNaikKelas).toBe('Sudah');
   });
+
+  it('imports JSON Disiplin from Adm. Ngajar into Buku Konseling, Adab, Prestasi & Tahfidz Santri', async () => {
+    const unauthImport = await request(app)
+      .post('/api/admin/portal/import-disiplin')
+      .send({ students: [] });
+    expect(unauthImport.status).toBe(401);
+
+    const badImport = await request(app)
+      .post('/api/admin/portal/import-disiplin')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ students: [] });
+    expect(badImport.status).toBe(400);
+
+    const importRes = await request(app)
+      .post('/api/admin/portal/import-disiplin')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        sourceApp: 'Adm. Ngajar',
+        students: [
+          {
+            bsi: '00220111120',
+            adabNote: 'Sangat santun dan tertib salat berjamaah.',
+            konselingAdab: [
+              {
+                date: '19 Des 2026',
+                category: 'Apresiasi',
+                title: 'Teladan Adab Halaqah',
+                points: 10,
+                status: 'Aktif',
+                counselor: 'Ustadz Ahmad',
+                note: 'Konsisten membantu teman murajaah.',
+              },
+              {
+                date: '18 Des 2026',
+                category: 'Disiplin',
+                title: 'Terlambat Apel Pagi',
+                points: -2,
+                status: 'Pembinaan',
+                note: 'Sudah diberi arahan & berkomitmen tepat waktu.',
+              },
+            ],
+            prestasi: [
+              {
+                title: 'Juara 1 Musabaqah Hifdzil Qur\'an',
+                level: 'Pesantren',
+                date: 'Desember 2026',
+                organizer: 'Panitia PHBI',
+              },
+            ],
+            tahfidz: {
+              percent: 33.3,
+              juzCompleted: 10,
+              totalAyat: 1850,
+              lastSurah: 'Al-Anfal · Ayat 1–20',
+              nextTarget: 'Juz 11',
+            },
+            tahsin: {
+              level: 'Level 3 (Gharib & Waqaf)',
+              completedModules: 7,
+              totalModules: 8,
+              note: 'Makhraj huruf sudah sangat baik.',
+            },
+          },
+          {
+            bsi: '00000000000',
+            adabNote: 'Tidak ada di daftar santri',
+          },
+        ],
+      });
+
+    expect(importRes.status).toBe(200);
+    expect(importRes.body.summary.sourceApp).toBe('Adm. Ngajar');
+    expect(importRes.body.summary.importedCount).toBe(2);
+    expect(importRes.body.summary.matchedCount).toBe(1);
+    expect(importRes.body.summary.unmatchedBsi).toEqual(['00000000000']);
+
+    // Verify Walsan read-only portal reflects all imported data
+    const verifyRes = await request(app).get('/api/walsan/portal?bsi=00220111120');
+    expect(verifyRes.status).toBe(200);
+    expect(verifyRes.body.profile.adabNote).toBe('Sangat santun dan tertib salat berjamaah.');
+    expect(verifyRes.body.profile.konselingAdab).toHaveLength(2);
+    expect(verifyRes.body.profile.konselingAdab[0].title).toBe('Teladan Adab Halaqah');
+    expect(verifyRes.body.profile.konselingAdab[1].points).toBe(-2);
+    expect(verifyRes.body.profile.prestasi[0].title).toBe("Juara 1 Musabaqah Hifdzil Qur'an");
+    expect(verifyRes.body.profile.tahfidzJuzCompleted).toBe(10);
+    expect(verifyRes.body.profile.tahsinLevel).toBe('Level 3 (Gharib & Waqaf)');
+  });
 });
+

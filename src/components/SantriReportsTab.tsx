@@ -83,7 +83,7 @@ export function SantriReportsTab({
     { id: 'pembelajaran', label: 'Pembelajaran' },
     { id: 'tahfidz', label: 'Tahfidz' },
     { id: 'tahsin', label: 'Tahsin' },
-    { id: 'prestasi', label: 'Prestasi' },
+    { id: 'prestasi', label: 'Buku Konseling, Adab & Prestasi' },
     { id: 'agenda', label: 'Agenda' },
     { id: 'perizinan', label: 'Perizinan & Kesehatan' },
   ];
@@ -423,17 +423,85 @@ export function SantriReportsTab({
         </div>
       )}
 
-      {/* 4. PRESTASI */}
+      {/* 4. BUKU KONSELING, ADAB & PRESTASI */}
       {resolvedSubTab === 'prestasi' && (
-        <div className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
-          <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-            Catatan Prestasi & Apresiasi Santri
-          </h3>
-          <div className="mt-4 divide-y divide-slate-100 dark:divide-slate-800">
-            {portalProfile.prestasi.length === 0 ? (
-              <p className="py-6 text-center text-xs text-slate-500 dark:text-slate-400">
-                Belum ada catatan prestasi yang ditambahkan.
-              </p>
+        <div className="space-y-5">
+          {(Boolean(portalProfile.adabNote?.trim()) ||
+            (portalProfile.konselingAdab && portalProfile.konselingAdab.length > 0)) && (
+            <div className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+              <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                Buku Konseling, Adab &amp; Disiplin Santri
+              </h3>
+              {portalProfile.adabNote?.trim() && (
+                <p className="mt-2 rounded-lg border border-teal-100 bg-teal-50/70 px-3.5 py-2.5 text-xs text-teal-900 dark:border-teal-900/60 dark:bg-teal-950/40 dark:text-teal-200">
+                  {portalProfile.adabNote}
+                </p>
+              )}
+              {portalProfile.konselingAdab && portalProfile.konselingAdab.length > 0 && (
+                <div className="mt-3 divide-y divide-slate-100 dark:divide-slate-800">
+                  {portalProfile.konselingAdab.map((item) => (
+                    <div key={item.id} className="py-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <div className="flex flex-wrap items-center gap-2 text-slate-500 dark:text-slate-400">
+                          <span className="font-semibold text-teal-700 dark:text-teal-400">
+                            {item.category}
+                          </span>
+                          {item.date && (
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <span>{item.date}</span>
+                            </>
+                          )}
+                          {item.counselor && (
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <span>{item.counselor}</span>
+                            </>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-2">
+                          {typeof item.points === 'number' && item.points !== 0 && (
+                            <span
+                              className={`font-mono text-xs font-bold tabular-nums ${
+                                item.points < 0
+                                  ? 'text-rose-600 dark:text-rose-400'
+                                  : 'text-emerald-700 dark:text-emerald-400'
+                              }`}
+                            >
+                              {item.points > 0 ? `+${item.points}` : item.points} poin
+                            </span>
+                          )}
+                          {item.status && (
+                            <span className="text-xs font-medium text-slate-600 dark:text-slate-300">
+                              {item.status}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                      <p className="mt-0.5 text-sm font-semibold text-slate-900 dark:text-slate-100">
+                        {item.title}
+                      </p>
+                      {item.note && (
+                        <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">
+                          {item.note}
+                        </p>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          <div className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+            <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+              Catatan Prestasi &amp; Apresiasi Santri
+            </h3>
+            <div className="mt-4 divide-y divide-slate-100 dark:divide-slate-800">
+              {portalProfile.prestasi.length === 0 ? (
+                <p className="py-6 text-center text-xs text-slate-500 dark:text-slate-400">
+                  Belum ada catatan prestasi yang ditambahkan.
+                </p>
             ) : (
               portalProfile.prestasi.map((item) => (
                 <div key={item.id} className="flex items-start gap-3 py-3.5">
@@ -459,6 +527,7 @@ export function SantriReportsTab({
               ))
             )}
           </div>
+        </div>
         </div>
       )}
 
