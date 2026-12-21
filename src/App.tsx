@@ -2,10 +2,6 @@ import { Search, ShieldCheck } from 'lucide-react';
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { AdminAuthModal } from './components/AdminAuthModal.tsx';
 import { BrandMark } from './components/BrandMark.tsx';
-
-const AdminDashboard = lazy(() =>
-  import('./components/AdminDashboard.tsx').then((m) => ({ default: m.AdminDashboard }))
-);
 import { OfflineIndicator } from './components/OfflineIndicator.tsx';
 import { PWAInstallButton } from './components/PWAInstallButton.tsx';
 import { WalsanSearchView } from './components/WalsanSearchView.tsx';
@@ -21,6 +17,17 @@ import {
 } from './lib/herBoardingPass.ts';
 import { SentryErrorBoundary } from './lib/monitoring.ts';
 import type { AppConfig, HerBoardingPassSettings } from './types/adm.ts';
+
+const AdminDashboard = lazy(async () => {
+  try {
+    const mod = await import('./components/AdminDashboard.tsx');
+    return { default: mod.AdminDashboard };
+  } catch {
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    const mod = await import('./components/AdminDashboard.tsx');
+    return { default: mod.AdminDashboard };
+  }
+});
 
 const INITIAL_CONFIG: AppConfig = {
   appName: 'Validator SPP',

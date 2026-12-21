@@ -24,6 +24,7 @@ export function initClientMonitoring(): void {
         dsn,
         environment: import.meta.env.MODE,
         tracesSampleRate: 0.2,
+        ignoreErrors: ['Script error.', /^Script error\.?$/i],
       });
       clientSentryInitialized = true;
     } catch {
