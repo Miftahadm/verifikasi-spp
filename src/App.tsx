@@ -7,6 +7,9 @@ import { PWAInstallButton } from './components/PWAInstallButton.tsx';
 import { WalsanSearchView } from './components/WalsanSearchView.tsx';
 import { FirebaseProvider } from './context/FirebaseContext.tsx';
 import {
+  DEFAULT_AGENDA_COUNTDOWN,
+  DEFAULT_SEARCH_PLACEHOLDER,
+  subscribeAgendaCountdown,
   subscribeAppConfig,
   subscribeHerPassSettings,
   subscribeSyncMeta,
@@ -36,7 +39,7 @@ const INITIAL_CONFIG: AppConfig = {
     'Portal pencarian instan status pembayaran SPP santri berbasis nomor BSI untuk Wali Santri dan manajemen administrasi terpadu.',
   logoUrl: '/icon.svg',
   buttonLayout: 'centered-row',
-  searchPlaceholder: 'Masukkan Nomor BSI (contoh: 00220111120)',
+  searchPlaceholder: DEFAULT_SEARCH_PLACEHOLDER,
   contactWhatsapp: '6281532920683',
   quickActions: [
     {
@@ -47,6 +50,7 @@ const INITIAL_CONFIG: AppConfig = {
     },
   ],
   showWalsanBoardingPass: true,
+  agendaCountdown: { ...DEFAULT_AGENDA_COUNTDOWN },
   updatedAt: '',
 };
 
@@ -98,7 +102,17 @@ function AppContent() {
 
   useEffect(() => {
     const unsubConfig = subscribeAppConfig((cloudConfig) => {
-      setConfig(cloudConfig);
+      setConfig((prev) => ({
+        ...cloudConfig,
+        agendaCountdown: prev.agendaCountdown ?? cloudConfig.agendaCountdown ?? { ...DEFAULT_AGENDA_COUNTDOWN },
+      }));
+    });
+
+    const unsubCountdown = subscribeAgendaCountdown((cloudCountdown) => {
+      setConfig((prev) => ({
+        ...prev,
+        agendaCountdown: cloudCountdown,
+      }));
     });
 
     const unsubHerPass = subscribeHerPassSettings((cloudSettings) => {
@@ -115,6 +129,7 @@ function AppContent() {
 
     return () => {
       unsubConfig();
+      unsubCountdown();
       unsubHerPass();
       unsubSyncMeta();
     };

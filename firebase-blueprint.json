@@ -162,6 +162,53 @@
         "updatedAt"
       ]
     },
+    "AgendaCountdownDoc": {
+      "title": "AgendaCountdownDoc",
+      "description": "Public agenda countdown banner settings synced across devices for the Cek Walsan page.",
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "startDate": {
+          "type": "string",
+          "maxLength": 10,
+          "pattern": "^(|[0-9]{4}-[0-9]{2}-[0-9]{2})$"
+        },
+        "endDate": {
+          "type": "string",
+          "maxLength": 10,
+          "pattern": "^(|[0-9]{4}-[0-9]{2}-[0-9]{2})$"
+        },
+        "circularUrl": {
+          "type": "string",
+          "maxLength": 500,
+          "pattern": "^(|https?://.+)$"
+        },
+        "updatedBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "enabled",
+        "title",
+        "startDate",
+        "endDate",
+        "circularUrl",
+        "updatedBy",
+        "updatedAt"
+      ]
+    },
     "StudentOverrideDoc": {
       "title": "StudentOverrideDoc",
       "description": "Non-PII cloud overrides for santri SPP (JAN-JUNI) and HER Semester status keyed by BSI.",
@@ -272,6 +319,10 @@
     "/settings/her_boarding_pass": {
       "schema": { "$ref": "#/entities/HerBoardingPassDoc" },
       "description": "HER Boarding Pass template and visibility settings synced across devices."
+    },
+    "/settings/agenda_countdown": {
+      "schema": { "$ref": "#/entities/AgendaCountdownDoc" },
+      "description": "Agenda countdown widget settings shown on the Cek Walsan page."
     },
     "/studentOverrides/{bsi}": {
       "schema": { "$ref": "#/entities/StudentOverrideDoc" },

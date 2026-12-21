@@ -2,6 +2,7 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import type {
+  AgendaCountdownConfig,
   AppConfig,
   ButtonLayoutMode,
   PortalMenuKey,
@@ -21,6 +22,17 @@ function getConfigFile(): string {
   return path.join(dir, 'app-config.json');
 }
 
+export const LEGACY_DEFAULT_PLACEHOLDER = 'Masukkan Nomor BSI (contoh: 00220111120)';
+export const DEFAULT_SEARCH_PLACEHOLDER = 'BSI-VA (contoh: 00220111120)';
+
+export const DEFAULT_AGENDA_COUNTDOWN: AgendaCountdownConfig = {
+  enabled: false,
+  title: '',
+  startDate: '',
+  endDate: '',
+  circularUrl: '',
+};
+
 export const DEFAULT_APP_CONFIG: AppConfig = {
   appName: 'Validator SPP',
   subtitle: 'ADM Hub Webify',
@@ -28,7 +40,7 @@ export const DEFAULT_APP_CONFIG: AppConfig = {
     'Portal pencarian instan status pembayaran SPP santri berbasis nomor BSI untuk Wali Santri dan manajemen administrasi terpadu.',
   logoUrl: '/icon.svg',
   buttonLayout: 'centered-row',
-  searchPlaceholder: 'Masukkan Nomor BSI (contoh: 00220111120)',
+  searchPlaceholder: DEFAULT_SEARCH_PLACEHOLDER,
   contactWhatsapp: '6281532920683',
   quickActions: [
     {
@@ -51,6 +63,7 @@ export const DEFAULT_APP_CONFIG: AppConfig = {
     tanya: true,
     akun: true,
   },
+  agendaCountdown: { ...DEFAULT_AGENDA_COUNTDOWN },
   updatedAt: new Date().toISOString(),
 };
 
@@ -88,6 +101,53 @@ const VALID_LAYOUTS: ReadonlySet<ButtonLayoutMode> = new Set([
   'grid-cards',
   'minimal',
 ]);
+
+function sanitizeDateString(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  const trimmed = raw.trim();
+  return /^\d{4}-\d{2}-\d{2}$/.test(trimmed) ? trimmed : '';
+}
+
+export function sanitizeOptionalHttpUrl(rawUrl: unknown): string {
+  if (typeof rawUrl !== 'string') return '';
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return '';
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      return parsed.toString().slice(0, 500);
+    }
+    return '';
+  } catch {
+    return '';
+  }
+}
+
+export function sanitizeAgendaCountdown(
+  raw: unknown,
+  fallback: AgendaCountdownConfig = DEFAULT_AGENDA_COUNTDOWN
+): AgendaCountdownConfig {
+  if (!raw || typeof raw !== 'object') {
+    return { ...fallback };
+  }
+  const obj = raw as Record<string, unknown>;
+  const enabled = typeof obj.enabled === 'boolean' ? obj.enabled : fallback.enabled;
+  const title =
+    typeof obj.title === 'string' ? obj.title.trim().slice(0, 120) : fallback.title;
+  const startDate =
+    Object.prototype.hasOwnProperty.call(obj, 'startDate')
+      ? sanitizeDateString(obj.startDate)
+      : fallback.startDate;
+  const endDate =
+    Object.prototype.hasOwnProperty.call(obj, 'endDate')
+      ? sanitizeDateString(obj.endDate)
+      : fallback.endDate;
+  const circularUrl =
+    Object.prototype.hasOwnProperty.call(obj, 'circularUrl')
+      ? sanitizeOptionalHttpUrl(obj.circularUrl)
+      : fallback.circularUrl;
+  return { enabled, title, startDate, endDate, circularUrl };
+}
 
 export function sanitizeActionUrl(rawUrl: string): string {
   const trimmed = rawUrl.trim();
@@ -150,7 +210,9 @@ export function getAppConfig(): AppConfig {
           ? parsed.buttonLayout
           : DEFAULT_APP_CONFIG.buttonLayout,
       searchPlaceholder:
-        typeof parsed.searchPlaceholder === 'string' && parsed.searchPlaceholder.trim()
+        typeof parsed.searchPlaceholder === 'string' &&
+        parsed.searchPlaceholder.trim() &&
+        parsed.searchPlaceholder.trim() !== LEGACY_DEFAULT_PLACEHOLDER
           ? parsed.searchPlaceholder.trim()
           : DEFAULT_APP_CONFIG.searchPlaceholder,
       contactWhatsapp:
@@ -181,6 +243,7 @@ export function getAppConfig(): AppConfig {
           ? parsed.showWalsanBoardingPass
           : DEFAULT_APP_CONFIG.showWalsanBoardingPass,
       menuVisibility: sanitizeMenuVisibility(parsed.menuVisibility, DEFAULT_APP_CONFIG.menuVisibility!),
+      agendaCountdown: sanitizeAgendaCountdown(parsed.agendaCountdown, DEFAULT_AGENDA_COUNTDOWN),
       updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : DEFAULT_APP_CONFIG.updatedAt,
     };
   } catch {
@@ -234,6 +297,9 @@ export function updateAppConfig(patch: Partial<AppConfig>): AppConfig {
     menuVisibility: patch.menuVisibility
       ? sanitizeMenuVisibility(patch.menuVisibility, current.menuVisibility ?? DEFAULT_APP_CONFIG.menuVisibility!)
       : sanitizeMenuVisibility(current.menuVisibility, DEFAULT_APP_CONFIG.menuVisibility!),
+    agendaCountdown: patch.agendaCountdown
+      ? sanitizeAgendaCountdown(patch.agendaCountdown, current.agendaCountdown ?? DEFAULT_AGENDA_COUNTDOWN)
+      : sanitizeAgendaCountdown(current.agendaCountdown, DEFAULT_AGENDA_COUNTDOWN),
     updatedAt: new Date().toISOString(),
   };
 

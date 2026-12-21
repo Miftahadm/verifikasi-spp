@@ -70,6 +70,14 @@ export type PortalMenuKey =
 
 export type PortalMenuVisibility = Record<PortalMenuKey, boolean>;
 
+export interface AgendaCountdownConfig {
+  enabled: boolean;
+  title: string;
+  startDate: string;
+  endDate: string;
+  circularUrl: string;
+}
+
 export interface AppConfig {
   appName: string;
   subtitle: string;
@@ -81,6 +89,7 @@ export interface AppConfig {
   quickActions: QuickActionItem[];
   showWalsanBoardingPass: boolean;
   menuVisibility?: PortalMenuVisibility;
+  agendaCountdown?: AgendaCountdownConfig;
   updatedAt: string;
 }
 

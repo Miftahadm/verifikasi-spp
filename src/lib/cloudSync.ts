@@ -13,6 +13,7 @@ import {
 import { auth, db, handleFirestoreError, OperationType } from '../firebase.ts';
 import {
   SPP_TARGET_MONTHS,
+  type AgendaCountdownConfig,
   type AppConfig,
   type ButtonLayoutMode,
   type HerBoardingPassSettings,
@@ -24,6 +25,17 @@ import {
   type WalsanSantriResult,
 } from '../types/adm.ts';
 import { DEFAULT_BOARDING_PASS_SETTINGS } from './herBoardingPass.ts';
+
+export const LEGACY_DEFAULT_PLACEHOLDER = 'Masukkan Nomor BSI (contoh: 00220111120)';
+export const DEFAULT_SEARCH_PLACEHOLDER = 'BSI-VA (contoh: 00220111120)';
+
+export const DEFAULT_AGENDA_COUNTDOWN: AgendaCountdownConfig = {
+  enabled: false,
+  title: '',
+  startDate: '',
+  endDate: '',
+  circularUrl: '',
+};
 
 export const DEFAULT_PORTAL_MENU_VISIBILITY: PortalMenuVisibility = {
   pembelajaran: true,
@@ -150,7 +162,10 @@ function sanitizeAppConfigForFirestore(config: AppConfig, uid: string) {
     logoUrl: sanitizeLogoUrlClient(config.logoUrl),
     buttonLayout: VALID_LAYOUTS.has(config.buttonLayout) ? config.buttonLayout : 'centered-row',
     searchPlaceholder: (
-      config.searchPlaceholder.trim() || 'Masukkan Nomor BSI (contoh: 00220111120)'
+      config.searchPlaceholder.trim() &&
+      config.searchPlaceholder.trim() !== LEGACY_DEFAULT_PLACEHOLDER
+        ? config.searchPlaceholder.trim()
+        : DEFAULT_SEARCH_PLACEHOLDER
     ).slice(0, 100),
     contactWhatsapp: cleanWhatsapp.length >= 8 ? cleanWhatsapp : '6281532920683',
     quickActions: cleanQuickActions,
@@ -205,9 +220,11 @@ function parseAppConfigDoc(raw: Record<string, unknown>): AppConfig {
         ? (raw.buttonLayout as ButtonLayoutMode)
         : 'centered-row',
     searchPlaceholder:
-      typeof raw.searchPlaceholder === 'string' && raw.searchPlaceholder.trim()
+      typeof raw.searchPlaceholder === 'string' &&
+      raw.searchPlaceholder.trim() &&
+      raw.searchPlaceholder.trim() !== LEGACY_DEFAULT_PLACEHOLDER
         ? raw.searchPlaceholder
-        : 'Masukkan Nomor BSI (contoh: 00220111120)',
+        : DEFAULT_SEARCH_PLACEHOLDER,
     contactWhatsapp:
       typeof raw.contactWhatsapp === 'string' && raw.contactWhatsapp.trim()
         ? raw.contactWhatsapp
@@ -305,6 +322,54 @@ export function subscribeHerPassSettings(
     (snap) => {
       if (snap.exists()) {
         onData(parseHerPassDoc(snap.data() as Record<string, unknown>));
+      }
+    },
+    (error) => {
+      handleFirestoreError(error, OperationType.GET, path);
+    }
+  );
+}
+
+function sanitizeAgendaDate(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  const trimmed = raw.trim();
+  return /^\d{4}-\d{2}-\d{2}$/.test(trimmed) ? trimmed : '';
+}
+
+function sanitizeAgendaCircularUrl(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      return parsed.toString().slice(0, 500);
+    }
+    return '';
+  } catch {
+    return '';
+  }
+}
+
+function parseAgendaCountdownDoc(raw: Record<string, unknown>): AgendaCountdownConfig {
+  return {
+    enabled: typeof raw.enabled === 'boolean' ? raw.enabled : false,
+    title: typeof raw.title === 'string' ? raw.title.trim().slice(0, 120) : '',
+    startDate: sanitizeAgendaDate(raw.startDate),
+    endDate: sanitizeAgendaDate(raw.endDate),
+    circularUrl: sanitizeAgendaCircularUrl(raw.circularUrl),
+  };
+}
+
+export function subscribeAgendaCountdown(
+  onData: (countdown: AgendaCountdownConfig) => void
+): () => void {
+  const path = 'settings/agenda_countdown';
+  return onSnapshot(
+    doc(db, 'settings', 'agenda_countdown'),
+    (snap) => {
+      if (snap.exists()) {
+        onData(parseAgendaCountdownDoc(snap.data() as Record<string, unknown>));
       }
     },
     (error) => {
@@ -414,6 +479,26 @@ export async function saveCloudHerPassSettings(settings: HerBoardingPassSettings
       doc(db, 'settings', 'her_boarding_pass'),
       sanitizeHerSettingsForFirestore(settings, uid)
     );
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function saveCloudAgendaCountdown(countdown: AgendaCountdownConfig): Promise<void> {
+  const uid = auth.currentUser?.uid;
+  if (!uid) return;
+
+  const path = 'settings/agenda_countdown';
+  try {
+    await setDoc(doc(db, 'settings', 'agenda_countdown'), {
+      enabled: Boolean(countdown.enabled),
+      title: (countdown.title ?? '').trim().slice(0, 120),
+      startDate: sanitizeAgendaDate(countdown.startDate),
+      endDate: sanitizeAgendaDate(countdown.endDate),
+      circularUrl: sanitizeAgendaCircularUrl(countdown.circularUrl),
+      updatedBy: uid,
+      updatedAt: serverTimestamp(),
+    });
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
   }

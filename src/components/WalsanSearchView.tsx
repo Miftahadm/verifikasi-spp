@@ -13,6 +13,7 @@ import type {
   SantriPortalProfile,
   WalsanSantriResult,
 } from '../types/adm.ts';
+import { AgendaCountdownCard } from './AgendaCountdownCard.tsx';
 import { BrandMark } from './BrandMark.tsx';
 import { SantriDashboardSection } from './SantriDashboardSection.tsx';
 
@@ -325,7 +326,7 @@ export function WalsanSearchView({
               value={bsiQuery}
               onChange={(e) => setBsiQuery(e.target.value)}
               placeholder={config.searchPlaceholder}
-              aria-label="Nomor BSI Santri"
+              aria-label="BSI-VA Santri"
               inputMode="numeric"
               autoComplete="off"
               className="w-full bg-transparent py-2.5 text-sm font-mono text-slate-900 placeholder:font-sans placeholder:text-slate-400 focus:outline-none sm:text-base dark:text-slate-100 dark:placeholder:text-slate-500"
@@ -417,6 +418,12 @@ export function WalsanSearchView({
                 ))}
               </div>
             )}
+          </div>
+        )}
+
+        {config.agendaCountdown?.enabled && (
+          <div className="mt-6 w-full max-w-2xl">
+            <AgendaCountdownCard countdown={config.agendaCountdown} compact={hasResult} />
           </div>
         )}
       </section>

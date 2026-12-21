@@ -387,5 +387,54 @@ describe('adm 2027 API Integration Tests (Walsan & Admin)', () => {
     expect(verifyRes.body.profile.tahfidzJuzCompleted).toBe(10);
     expect(verifyRes.body.profile.tahsinLevel).toBe('Level 3 (Gharib & Waqaf)');
   });
+
+  it('uses BSI-VA placeholder default and persists sanitized agendaCountdown via admin config', async () => {
+    const initialRes = await request(app).get('/api/config');
+    expect(initialRes.status).toBe(200);
+    expect(initialRes.body.searchPlaceholder).toBe('BSI-VA (contoh: 00220111120)');
+
+    const saveRes = await request(app)
+      .put('/api/admin/config')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        agendaCountdown: {
+          enabled: true,
+          title: 'Penilaian Akhir Semester Genap',
+          startDate: '2027-06-07',
+          endDate: '2027-06-14',
+          circularUrl: 'https://drive.google.com/file/d/contoh-edaran/view',
+        },
+      });
+    expect(saveRes.status).toBe(200);
+    expect(saveRes.body.config.agendaCountdown).toEqual({
+      enabled: true,
+      title: 'Penilaian Akhir Semester Genap',
+      startDate: '2027-06-07',
+      endDate: '2027-06-14',
+      circularUrl: 'https://drive.google.com/file/d/contoh-edaran/view',
+    });
+
+    const badUrlRes = await request(app)
+      .put('/api/admin/config')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        agendaCountdown: {
+          enabled: false,
+          title: 'Agenda Tanpa Edaran',
+          startDate: '2027-07-01',
+          endDate: '',
+          circularUrl: 'javascript:alert(1)',
+        },
+      });
+    expect(badUrlRes.status).toBe(200);
+    expect(badUrlRes.body.config.agendaCountdown.enabled).toBe(false);
+    expect(badUrlRes.body.config.agendaCountdown.circularUrl).toBe('');
+
+    const verifyPublicRes = await request(app).get('/api/config');
+    expect(verifyPublicRes.status).toBe(200);
+    expect(verifyPublicRes.body.agendaCountdown.title).toBe('Agenda Tanpa Edaran');
+    expect(verifyPublicRes.body.agendaCountdown.circularUrl).toBe('');
+  });
 });
+
 

@@ -191,6 +191,39 @@ service cloud.firestore {
       data.updatedAt == request.time;
     }
 
+    function isValidAgendaCountdownDoc(data) {
+      return data.keys().hasAll([
+        'enabled',
+        'title',
+        'startDate',
+        'endDate',
+        'circularUrl',
+        'updatedBy',
+        'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'enabled',
+        'title',
+        'startDate',
+        'endDate',
+        'circularUrl',
+        'updatedBy',
+        'updatedAt'
+      ]) &&
+      data.enabled is bool &&
+      data.title is string && data.title.size() <= 120 &&
+      data.startDate is string && data.startDate.size() <= 10 &&
+      data.startDate.matches('^(|[0-9]{4}-[0-9]{2}-[0-9]{2})$') &&
+      data.endDate is string && data.endDate.size() <= 10 &&
+      data.endDate.matches('^(|[0-9]{4}-[0-9]{2}-[0-9]{2})$') &&
+      data.circularUrl is string && data.circularUrl.size() <= 500 &&
+      data.circularUrl.matches('^(|https?://.+)$') &&
+      isValidId(data.updatedBy) &&
+      data.updatedBy == request.auth.uid &&
+      data.updatedAt is timestamp &&
+      data.updatedAt == request.time;
+    }
+
     function isValidPaymentsMap(payments) {
       return payments is map &&
         payments.keys().hasAll(['JAN', 'FEB', 'MAR', 'APR', 'MEI', 'JUNI']) &&
@@ -259,12 +292,13 @@ service cloud.firestore {
 
     // Shared UI Config & Boarding Pass Settings (No PII; single-doc get allowed for live cross-device sync)
     match /settings/{settingId} {
-      allow get: if isValidId(settingId) && settingId in ['app_config', 'her_boarding_pass'];
+      allow get: if isValidId(settingId) && settingId in ['app_config', 'her_boarding_pass', 'agenda_countdown'];
       allow list: if isAdmin();
 
       allow create: if isAdmin() && isValidId(settingId) && (
         (settingId == 'app_config' && isValidAppConfigDoc(incoming())) ||
-        (settingId == 'her_boarding_pass' && isValidHerBoardingPassDoc(incoming()))
+        (settingId == 'her_boarding_pass' && isValidHerBoardingPassDoc(incoming())) ||
+        (settingId == 'agenda_countdown' && isValidAgendaCountdownDoc(incoming()))
       );
 
       allow update: if isAdmin() && isValidId(settingId) && (
@@ -301,6 +335,19 @@ service cloud.firestore {
             'showStatusHer',
             'statusHerText',
             'showNoted',
+            'updatedBy',
+            'updatedAt'
+          ])
+        ) ||
+        (
+          settingId == 'agenda_countdown' &&
+          isValidAgendaCountdownDoc(incoming()) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'enabled',
+            'title',
+            'startDate',
+            'endDate',
+            'circularUrl',
             'updatedBy',
             'updatedAt'
           ])

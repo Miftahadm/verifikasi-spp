@@ -2,6 +2,7 @@ import {
   Activity,
   Bell,
   BookOpen,
+  CalendarClock,
   Check,
   CheckCircle2,
   ChevronDown,
@@ -11,6 +12,8 @@ import {
   Database,
   Download,
   Edit3,
+  Eye,
+  EyeOff,
   KeyRound,
   LayoutGrid,
   LogOut,
@@ -34,8 +37,10 @@ import {
 } from 'react';
 import { useFirebase } from '../context/FirebaseContext.tsx';
 import {
+  DEFAULT_AGENDA_COUNTDOWN,
   fetchAllCloudStudentOverrides,
   mergeStudentWithCloudOverride,
+  saveCloudAgendaCountdown,
   saveCloudAppConfig,
   saveCloudStudentOverride,
   saveCloudSyncHeartbeat,
@@ -46,6 +51,7 @@ import {
   SPP_TARGET_MONTHS,
   type AdminStatsSummary,
   type AdminStudentsResponse,
+  type AgendaCountdownConfig,
   type AppConfig,
   type ButtonLayoutMode,
   type HerBoardingPassSettings,
@@ -55,6 +61,7 @@ import {
   type SantriRecord,
 } from '../types/adm.ts';
 import { AdminPortalTab } from './AdminPortalTab.tsx';
+import { AgendaCountdownCard } from './AgendaCountdownCard.tsx';
 import { BrandMark } from './BrandMark.tsx';
 import { HerSemesterTab } from './HerSemesterTab.tsx';
 
@@ -138,6 +145,12 @@ export function AdminDashboard({
   const [draftConfig, setDraftConfig] = useState<AppConfig>(config);
   const [savingConfig, setSavingConfig] = useState(false);
 
+  // Agenda countdown state
+  const [countdownDraft, setCountdownDraft] = useState<AgendaCountdownConfig>(
+    () => config.agendaCountdown ?? { ...DEFAULT_AGENDA_COUNTDOWN }
+  );
+  const [savingCountdown, setSavingCountdown] = useState(false);
+
   // Monitoring & Password state
   const [monitoring, setMonitoring] = useState<MonitoringStatusResponse | null>(null);
   const [testingAlert, setTestingAlert] = useState(false);
@@ -150,6 +163,9 @@ export function AdminDashboard({
 
   useEffect(() => {
     setDraftConfig(config);
+    if (config.agendaCountdown) {
+      setCountdownDraft(config.agendaCountdown);
+    }
   }, [config]);
 
   const authHeaders = useMemo(
@@ -577,6 +593,114 @@ export function AdminDashboard({
       setNotice({ type: 'error', text: 'Kesalahan jaringan saat menyimpan konfigurasi UI.' });
     } finally {
       setSavingConfig(false);
+    }
+  }
+
+  async function persistAgendaCountdown(nextCountdown: AgendaCountdownConfig, successMessage: string) {
+    setSavingCountdown(true);
+    setNotice(null);
+    const cleanedUrl = nextCountdown.circularUrl.trim();
+    if (cleanedUrl) {
+      try {
+        const parsed = new URL(cleanedUrl);
+        if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+          setNotice({ type: 'error', text: 'Tautan surat edaran harus diawali https:// atau http://.' });
+          setSavingCountdown(false);
+          return false;
+        }
+      } catch {
+        setNotice({ type: 'error', text: 'Format tautan surat edaran tidak valid. Gunakan URL lengkap (https://...).' });
+        setSavingCountdown(false);
+        return false;
+      }
+    }
+
+    const payload: AgendaCountdownConfig = {
+      enabled: nextCountdown.enabled,
+      title: nextCountdown.title.trim().slice(0, 120),
+      startDate: nextCountdown.startDate.trim(),
+      endDate: nextCountdown.endDate.trim(),
+      circularUrl: cleanedUrl,
+    };
+
+    try {
+      const res = await fetch('/api/admin/config', {
+        method: 'PUT',
+        headers: authHeaders,
+        body: JSON.stringify({ agendaCountdown: payload }),
+      });
+
+      if (res.status === 401) {
+        onLogout();
+        return false;
+      }
+
+      const data = (await res.json()) as { config?: AppConfig; error?: string };
+      if (!res.ok || !data.config) {
+        setNotice({ type: 'error', text: data.error || 'Gagal menyimpan pengaturan countdown agenda.' });
+        return false;
+      }
+
+      const savedCountdown = data.config.agendaCountdown ?? payload;
+      if (isCloudAdmin) {
+        await saveCloudAgendaCountdown(savedCountdown);
+        await saveCloudSyncHeartbeat('agenda_countdown', stats?.totalStudents ?? students.length);
+      }
+
+      setCountdownDraft(savedCountdown);
+      onConfigUpdated(data.config);
+      setNotice({ type: 'success', text: successMessage });
+      return true;
+    } catch {
+      setNotice({ type: 'error', text: 'Kesalahan jaringan saat menyimpan countdown agenda.' });
+      return false;
+    } finally {
+      setSavingCountdown(false);
+    }
+  }
+
+  async function handleSaveAgendaCountdown(e: FormEvent) {
+    e.preventDefault();
+    if (countdownDraft.enabled && !countdownDraft.title.trim()) {
+      setNotice({ type: 'error', text: 'Isi Nama Agenda terlebih dahulu sebelum menampilkan countdown.' });
+      return;
+    }
+    if (countdownDraft.enabled && !countdownDraft.startDate.trim() && !countdownDraft.endDate.trim()) {
+      setNotice({ type: 'error', text: 'Pilih minimal Tanggal Awal atau Tanggal Akhir agenda.' });
+      return;
+    }
+    await persistAgendaCountdown(
+      countdownDraft,
+      isCloudAdmin
+        ? 'Countdown agenda tersimpan dan disinkronkan ke seluruh perangkat Walsan.'
+        : 'Countdown agenda berhasil disimpan.'
+    );
+  }
+
+  async function handleToggleCountdownVisibility() {
+    const nextEnabled = !countdownDraft.enabled;
+    if (nextEnabled) {
+      if (!countdownDraft.title.trim()) {
+        setNotice({ type: 'error', text: 'Isi Nama Agenda terlebih dahulu sebelum menampilkan countdown.' });
+        return;
+      }
+      if (!countdownDraft.startDate.trim() && !countdownDraft.endDate.trim()) {
+        setNotice({ type: 'error', text: 'Pilih minimal Tanggal Awal atau Tanggal Akhir agenda.' });
+        return;
+      }
+    }
+    const prevCountdown = countdownDraft;
+    const nextDraft: AgendaCountdownConfig = { ...countdownDraft, enabled: nextEnabled };
+    setCountdownDraft(nextDraft);
+
+    const ok = await persistAgendaCountdown(
+      nextDraft,
+      nextEnabled
+        ? 'Countdown agenda sekarang DITAMPILKAN di halaman Cek Walsan.'
+        : 'Countdown agenda sekarang DISEMBUNYIKAN dari halaman Cek Walsan.'
+    );
+    if (!ok) {
+      setCountdownDraft(prevCountdown);
     }
   }
 
@@ -1168,7 +1292,133 @@ export function AdminDashboard({
 
       {/* TAB 4: UI CUSTOMIZATION */}
       {activeTab === 'appearance' && (
-        <section className="mt-6">
+        <section className="mt-6 space-y-6">
+          {/* Countdown Hitung Mundur Agenda */}
+          <form
+            onSubmit={handleSaveAgendaCountdown}
+            className="rounded-xl border border-slate-200 bg-white p-6"
+          >
+            <div className="flex flex-col justify-between gap-3 border-b border-slate-100 pb-4 sm:flex-row sm:items-center">
+              <div className="flex items-start gap-3">
+                <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-teal-50 text-teal-700">
+                  <CalendarClock className="h-5 w-5" />
+                </div>
+                <div>
+                  <h2 className="text-sm font-semibold text-slate-900">
+                    Countdown Hitung Mundur Agenda (Halaman Cek Walsan)
+                  </h2>
+                  <p className="mt-0.5 text-xs text-slate-500">
+                    Kelola hitung mundur agenda penting beserta tautan surat edaran opsional yang tampil di halaman pencarian Wali Santri.
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => void handleToggleCountdownVisibility()}
+                disabled={savingCountdown}
+                className={`inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold whitespace-nowrap transition disabled:opacity-60 ${
+                  countdownDraft.enabled
+                    ? 'border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
+                    : 'border-slate-300 bg-slate-50 text-slate-700 hover:bg-slate-100'
+                }`}
+              >
+                {countdownDraft.enabled ? (
+                  <Eye className="h-3.5 w-3.5" />
+                ) : (
+                  <EyeOff className="h-3.5 w-3.5" />
+                )}
+                <span>
+                  {countdownDraft.enabled ? 'Tampil di Cek Walsan' : 'Disembunyikan'}
+                </span>
+              </button>
+            </div>
+
+            <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
+              <div className="md:col-span-2">
+                <label className="block text-xs font-medium text-slate-700">
+                  Nama Agenda
+                </label>
+                <input
+                  type="text"
+                  maxLength={120}
+                  value={countdownDraft.title}
+                  onChange={(e) =>
+                    setCountdownDraft((prev) => ({ ...prev, title: e.target.value }))
+                  }
+                  placeholder="Contoh: Penilaian Akhir Semester Genap 2027"
+                  className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-teal-700 focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700">
+                  Tanggal Awal
+                </label>
+                <input
+                  type="date"
+                  value={countdownDraft.startDate}
+                  onChange={(e) =>
+                    setCountdownDraft((prev) => ({ ...prev, startDate: e.target.value }))
+                  }
+                  className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-xs text-slate-900 focus:border-teal-700 focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700">
+                  Tanggal Akhir
+                </label>
+                <input
+                  type="date"
+                  value={countdownDraft.endDate}
+                  onChange={(e) =>
+                    setCountdownDraft((prev) => ({ ...prev, endDate: e.target.value }))
+                  }
+                  className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-xs text-slate-900 focus:border-teal-700 focus:outline-none"
+                />
+              </div>
+
+              <div className="md:col-span-2">
+                <label className="block text-xs font-medium text-slate-700">
+                  Tautan / Link Surat Edaran <span className="font-normal text-slate-400">(opsional — tampil bila diisi)</span>
+                </label>
+                <input
+                  type="url"
+                  value={countdownDraft.circularUrl}
+                  onChange={(e) =>
+                    setCountdownDraft((prev) => ({ ...prev, circularUrl: e.target.value }))
+                  }
+                  placeholder="https://drive.google.com/..."
+                  className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-xs text-slate-900 focus:border-teal-700 focus:outline-none"
+                />
+              </div>
+            </div>
+
+            {countdownDraft.title.trim() && (countdownDraft.startDate || countdownDraft.endDate) && (
+              <div className="mt-5 rounded-xl border border-dashed border-slate-200 bg-slate-50/70 p-4">
+                <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                  Pratinjau Kartu Countdown
+                </p>
+                <AgendaCountdownCard countdown={{ ...countdownDraft, enabled: true }} />
+              </div>
+            )}
+
+            <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
+              <p className="text-xs text-slate-500">
+                Jika tanggal mulai belum tiba, countdown menghitung mundur ke tanggal awal; saat berlangsung menghitung mundur ke tanggal akhir.
+              </p>
+              <button
+                type="submit"
+                disabled={savingCountdown}
+                className="inline-flex items-center gap-2 rounded-lg bg-teal-700 px-4 py-2 text-xs font-semibold text-white transition hover:bg-teal-800 disabled:opacity-60"
+              >
+                <Save className="h-3.5 w-3.5" />
+                <span>{savingCountdown ? 'Menyimpan...' : 'Simpan Countdown Agenda'}</span>
+              </button>
+            </div>
+          </form>
+
           <form onSubmit={handleSaveConfig} className="space-y-6">
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
               {/* Brand Identity & Text */}
