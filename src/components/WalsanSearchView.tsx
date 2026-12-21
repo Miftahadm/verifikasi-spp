@@ -1,4 +1,4 @@
-import { AlertCircle, ExternalLink, Search, X } from 'lucide-react';
+import { AlertCircle, Check, ExternalLink, Monitor, Moon, Search, Sun, X } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { ThemeMode } from '../App.tsx';
 import {
@@ -148,10 +148,30 @@ export function WalsanSearchView({
     createClientFallbackPortalContent()
   );
   const [portalProfile, setPortalProfile] = useState<SantriPortalProfile | null>(null);
+  const [themeMenuOpen, setThemeMenuOpen] = useState(false);
 
+  const themeMenuRef = useRef<HTMLDivElement | null>(null);
   const baseStudentRef = useRef<WalsanSantriResult | null>(null);
   const lastSyncVersionRef = useRef<number>(cloudSyncVersion);
   const activeBsi = result?.bsi ?? null;
+
+  useEffect(() => {
+    if (!themeMenuOpen) return;
+    function handleOutsideClick(event: MouseEvent) {
+      if (themeMenuRef.current && !themeMenuRef.current.contains(event.target as Node)) {
+        setThemeMenuOpen(false);
+      }
+    }
+    function handleEscape(event: KeyboardEvent) {
+      if (event.key === 'Escape') setThemeMenuOpen(false);
+    }
+    document.addEventListener('mousedown', handleOutsideClick);
+    document.addEventListener('keydown', handleEscape);
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideClick);
+      document.removeEventListener('keydown', handleEscape);
+    };
+  }, [themeMenuOpen]);
 
   useEffect(() => {
     if (!activeBsi) return;
@@ -357,69 +377,142 @@ export function WalsanSearchView({
           </div>
         </form>
 
-        {/* Customizable Quick Actions according to config.buttonLayout */}
-        {quickActions.length > 0 && (
-          <div className="mt-5 w-full max-w-2xl">
-            {config.buttonLayout === 'centered-row' && (
-              <div className="flex flex-wrap items-center justify-center gap-2.5">
-                {quickActions.map((item) => (
-                  <a
-                    key={item.id}
-                    href={item.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-medium text-slate-700 transition hover:border-teal-600 hover:text-teal-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:border-teal-500 dark:hover:text-teal-300"
-                  >
-                    <span>{item.label}</span>
-                    <ExternalLink className="h-3.5 w-3.5 text-slate-400" />
-                  </a>
-                ))}
-              </div>
-            )}
+        {/* Customizable Quick Actions + Device Theme Logo Selector */}
+        {(() => {
+          const ActiveThemeIcon =
+            themeMode === 'dark' ? Moon : themeMode === 'light' ? Sun : Monitor;
+          const themeLabel =
+            themeMode === 'dark' ? 'Gelap' : themeMode === 'light' ? 'Terang' : 'Sistem';
+          const themeOptions: Array<{ value: ThemeMode; label: string; Icon: typeof Monitor }> = [
+            { value: 'system', label: 'Sistem', Icon: Monitor },
+            { value: 'light', label: 'Terang', Icon: Sun },
+            { value: 'dark', label: 'Gelap', Icon: Moon },
+          ];
 
-            {config.buttonLayout === 'grid-cards' && (
-              <div className="grid grid-cols-1 gap-3 text-left sm:grid-cols-2">
-                {quickActions.map((item) => (
-                  <a
-                    key={item.id}
-                    href={item.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="flex flex-col rounded-xl border border-slate-200 bg-white p-4 text-left transition hover:border-teal-600 dark:border-slate-700 dark:bg-slate-900 dark:hover:border-teal-500"
-                  >
-                    <span className="inline-flex items-center justify-between text-sm font-semibold text-slate-900 dark:text-slate-100">
-                      {item.label}
-                      <ExternalLink className="h-3.5 w-3.5 text-slate-400" />
-                    </span>
-                    {item.description && (
-                      <span className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                        {item.description}
-                      </span>
-                    )}
-                  </a>
-                ))}
-              </div>
-            )}
+          const themePicker = (
+            <div ref={themeMenuRef} className="relative inline-block">
+              <button
+                type="button"
+                onClick={() => setThemeMenuOpen((prev) => !prev)}
+                aria-haspopup="menu"
+                aria-expanded={themeMenuOpen}
+                aria-label={`Pilih tema tampilan (aktif: ${themeLabel})`}
+                title={`Tema tampilan: ${themeLabel}`}
+                className="inline-flex h-[34px] items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 transition hover:border-teal-600 hover:text-teal-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-700/30 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:border-teal-500 dark:hover:text-teal-300"
+              >
+                <ActiveThemeIcon className="h-3.5 w-3.5 text-teal-700 dark:text-teal-400" />
+              </button>
 
-            {config.buttonLayout === 'minimal' && (
-              <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
-                {quickActions.map((item, idx) => (
-                  <span key={item.id} className="inline-flex items-center gap-4">
-                    {idx > 0 && <span aria-hidden="true">·</span>}
+              {themeMenuOpen && (
+                <div
+                  role="menu"
+                  aria-label="Pilihan tema perangkat"
+                  className="absolute right-0 z-40 mt-2 w-36 overflow-hidden rounded-xl border border-slate-200 bg-white p-1 text-left shadow-lg dark:border-slate-700 dark:bg-slate-900"
+                >
+                  <p className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                    Tema Tampilan
+                  </p>
+                  {themeOptions.map(({ value, label, Icon }) => {
+                    const selected = themeMode === value;
+                    return (
+                      <button
+                        key={value}
+                        type="button"
+                        role="menuitemradio"
+                        aria-checked={selected}
+                        onClick={() => {
+                          onThemeModeChange(value);
+                          setThemeMenuOpen(false);
+                        }}
+                        className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-xs font-medium transition ${
+                          selected
+                            ? 'bg-teal-50 text-teal-800 dark:bg-teal-950/70 dark:text-teal-300'
+                            : 'text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-800'
+                        }`}
+                      >
+                        <span className="inline-flex items-center gap-2">
+                          <Icon className="h-3.5 w-3.5" />
+                          <span>{label}</span>
+                        </span>
+                        {selected && <Check className="h-3.5 w-3.5" />}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          );
+
+          return (
+            <div className="mt-5 w-full max-w-2xl">
+              {config.buttonLayout === 'centered-row' && (
+                <div className="flex flex-wrap items-center justify-center gap-2.5">
+                  {quickActions.map((item) => (
                     <a
+                      key={item.id}
                       href={item.url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="font-medium text-teal-700 hover:underline dark:text-teal-400"
+                      className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-medium text-slate-700 transition hover:border-teal-600 hover:text-teal-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:border-teal-500 dark:hover:text-teal-300"
                     >
-                      {item.label}
+                      <span>{item.label}</span>
+                      <ExternalLink className="h-3.5 w-3.5 text-slate-400" />
                     </a>
-                  </span>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
+                  ))}
+                  {themePicker}
+                </div>
+              )}
+
+              {config.buttonLayout === 'grid-cards' && (
+                <div className="flex flex-col items-center gap-3">
+                  {quickActions.length > 0 && (
+                    <div className="grid w-full grid-cols-1 gap-3 text-left sm:grid-cols-2">
+                      {quickActions.map((item) => (
+                        <a
+                          key={item.id}
+                          href={item.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="flex flex-col rounded-xl border border-slate-200 bg-white p-4 text-left transition hover:border-teal-600 dark:border-slate-700 dark:bg-slate-900 dark:hover:border-teal-500"
+                        >
+                          <span className="inline-flex items-center justify-between text-sm font-semibold text-slate-900 dark:text-slate-100">
+                            {item.label}
+                            <ExternalLink className="h-3.5 w-3.5 text-slate-400" />
+                          </span>
+                          {item.description && (
+                            <span className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                              {item.description}
+                            </span>
+                          )}
+                        </a>
+                      ))}
+                    </div>
+                  )}
+                  <div className="flex items-center gap-2">{themePicker}</div>
+                </div>
+              )}
+
+              {config.buttonLayout === 'minimal' && (
+                <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-2 text-xs text-slate-500 dark:text-slate-400">
+                  {quickActions.map((item, idx) => (
+                    <span key={item.id} className="inline-flex items-center gap-3">
+                      {idx > 0 && <span aria-hidden="true">·</span>}
+                      <a
+                        href={item.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="font-medium text-teal-700 hover:underline dark:text-teal-400"
+                      >
+                        {item.label}
+                      </a>
+                    </span>
+                  ))}
+                  {themePicker}
+                </div>
+              )}
+            </div>
+          );
+        })()}
 
         {config.agendaCountdown?.enabled && (
           <div className="mt-6 w-full max-w-2xl">
