@@ -6,8 +6,19 @@ import {
   signOut,
   type UserCredential,
 } from 'firebase/auth';
-import { doc, getDocFromServer, getFirestore, initializeFirestore, type Firestore } from 'firebase/firestore';
+import {
+  doc,
+  getDocFromServer,
+  getFirestore,
+  initializeFirestore,
+  setLogLevel,
+  type Firestore,
+} from 'firebase/firestore';
 import firebaseConfig from '../firebase-applet-config.json';
+
+// Suppress noisy internal SDK single-retry "Connection failed 1 times" logs in proxied iframes;
+// application permission/write errors are still explicitly surfaced via handleFirestoreError().
+setLogLevel('silent');
 
 const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
 
@@ -122,7 +133,7 @@ export async function testConnection(): Promise<void> {
 if (typeof window !== 'undefined') {
   window.setTimeout(() => {
     void testConnection();
-  }, 500);
+  }, 1000);
 }
 
 export async function signInWithGoogle(): Promise<UserCredential> {

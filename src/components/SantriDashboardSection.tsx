@@ -11,20 +11,20 @@ import {
   ClipboardCheck,
   Clock,
   CreditCard,
+  Droplets,
   FileSearch,
   Home,
   IdCard,
   Menu,
   MessageCircle,
-  Monitor,
   Moon,
   Newspaper,
+  PenTool,
   Plane,
   Quote,
   Send,
   ShieldCheck,
   Sparkles,
-  Sun,
   User,
   Wallet,
   X,
@@ -1291,18 +1291,18 @@ export function SantriDashboardSection({
 
           <div className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
             <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-              Tampilan & Tema Aplikasi
+              Gaya UI & Tema Aplikasi
             </h3>
             <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-              Pilih mode tampilan terang, gelap, atau ikuti pengaturan perangkat Anda.
+              Pilih gaya tampilan Manga (default), Dark Mode, atau Liquid Glass.
             </p>
 
             <div className="mt-4 grid grid-cols-3 gap-2.5">
               {(
                 [
-                  { id: 'system', label: 'Sistem', icon: Monitor },
-                  { id: 'light', label: 'Terang', icon: Sun },
-                  { id: 'dark', label: 'Gelap', icon: Moon },
+                  { id: 'manga', label: 'Manga', icon: PenTool },
+                  { id: 'dark', label: 'Dark Mode', icon: Moon },
+                  { id: 'liquid-glass', label: 'Liquid Glass', icon: Droplets },
                 ] as const
               ).map((opt) => {
                 const Icon = opt.icon;

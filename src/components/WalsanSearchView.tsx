@@ -1,4 +1,4 @@
-import { AlertCircle, Check, ExternalLink, Monitor, Moon, Search, Sun, X } from 'lucide-react';
+import { AlertCircle, Check, Droplets, ExternalLink, Moon, PenTool, Search, X } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { ThemeMode } from '../App.tsx';
 import {
@@ -377,16 +377,20 @@ export function WalsanSearchView({
           </div>
         </form>
 
-        {/* Customizable Quick Actions + Device Theme Logo Selector */}
+        {/* Customizable Quick Actions + UI Style Selector */}
         {(() => {
           const ActiveThemeIcon =
-            themeMode === 'dark' ? Moon : themeMode === 'light' ? Sun : Monitor;
+            themeMode === 'dark' ? Moon : themeMode === 'liquid-glass' ? Droplets : PenTool;
           const themeLabel =
-            themeMode === 'dark' ? 'Gelap' : themeMode === 'light' ? 'Terang' : 'Sistem';
-          const themeOptions: Array<{ value: ThemeMode; label: string; Icon: typeof Monitor }> = [
-            { value: 'system', label: 'Sistem', Icon: Monitor },
-            { value: 'light', label: 'Terang', Icon: Sun },
-            { value: 'dark', label: 'Gelap', Icon: Moon },
+            themeMode === 'dark'
+              ? 'Dark Mode'
+              : themeMode === 'liquid-glass'
+              ? 'Liquid Glass'
+              : 'Manga';
+          const themeOptions: Array<{ value: ThemeMode; label: string; Icon: typeof PenTool }> = [
+            { value: 'manga', label: 'Manga', Icon: PenTool },
+            { value: 'dark', label: 'Dark Mode', Icon: Moon },
+            { value: 'liquid-glass', label: 'Liquid Glass', Icon: Droplets },
           ];
 
           const themePicker = (
@@ -396,8 +400,8 @@ export function WalsanSearchView({
                 onClick={() => setThemeMenuOpen((prev) => !prev)}
                 aria-haspopup="menu"
                 aria-expanded={themeMenuOpen}
-                aria-label={`Pilih tema tampilan (aktif: ${themeLabel})`}
-                title={`Tema tampilan: ${themeLabel}`}
+                aria-label={`Pilih gaya UI aplikasi (aktif: ${themeLabel})`}
+                title={`Gaya UI: ${themeLabel}`}
                 className="inline-flex h-[34px] items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 transition hover:border-teal-600 hover:text-teal-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-700/30 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:border-teal-500 dark:hover:text-teal-300"
               >
                 <ActiveThemeIcon className="h-3.5 w-3.5 text-teal-700 dark:text-teal-400" />
@@ -406,11 +410,11 @@ export function WalsanSearchView({
               {themeMenuOpen && (
                 <div
                   role="menu"
-                  aria-label="Pilihan tema perangkat"
-                  className="absolute right-0 z-40 mt-2 w-36 overflow-hidden rounded-xl border border-slate-200 bg-white p-1 text-left shadow-lg dark:border-slate-700 dark:bg-slate-900"
+                  aria-label="Pilihan gaya UI aplikasi"
+                  className="absolute right-0 z-40 mt-2 w-40 overflow-hidden rounded-xl border border-slate-200 bg-white p-1 text-left shadow-lg dark:border-slate-700 dark:bg-slate-900"
                 >
                   <p className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
-                    Tema Tampilan
+                    Gaya UI
                   </p>
                   {themeOptions.map(({ value, label, Icon }) => {
                     const selected = themeMode === value;

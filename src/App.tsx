@@ -9,9 +9,7 @@ import { FirebaseProvider } from './context/FirebaseContext.tsx';
 import {
   DEFAULT_AGENDA_COUNTDOWN,
   DEFAULT_SEARCH_PLACEHOLDER,
-  subscribeAgendaCountdown,
-  subscribeAppConfig,
-  subscribeHerPassSettings,
+  fetchCloudAppSettingsOnce,
   subscribeSyncMeta,
 } from './lib/cloudSync.ts';
 import {
@@ -54,7 +52,7 @@ const INITIAL_CONFIG: AppConfig = {
   updatedAt: '',
 };
 
-export type ThemeMode = 'system' | 'light' | 'dark';
+export type ThemeMode = 'manga' | 'dark' | 'liquid-glass';
 
 type ActiveRoleView = 'walsan' | 'admin';
 
@@ -63,11 +61,11 @@ const THEME_STORAGE_KEY = 'validator-spp-theme';
 function loadStoredThemeMode(): ThemeMode {
   try {
     const raw = localStorage.getItem(THEME_STORAGE_KEY);
-    if (raw === 'light' || raw === 'dark' || raw === 'system') return raw;
+    if (raw === 'manga' || raw === 'dark' || raw === 'liquid-glass') return raw;
   } catch {
     // Ignore storage unavailability
   }
-  return 'system';
+  return 'manga';
 }
 
 function AppContent() {
@@ -101,37 +99,75 @@ function AppContent() {
   }, []);
 
   useEffect(() => {
-    const unsubConfig = subscribeAppConfig((cloudConfig) => {
-      setConfig((prev) => ({
-        ...cloudConfig,
-        agendaCountdown: prev.agendaCountdown ?? cloudConfig.agendaCountdown ?? { ...DEFAULT_AGENDA_COUNTDOWN },
-      }));
-    });
+    let active = true;
 
-    const unsubCountdown = subscribeAgendaCountdown((cloudCountdown) => {
-      setConfig((prev) => ({
-        ...prev,
-        agendaCountdown: cloudCountdown,
-      }));
-    });
-
-    const unsubHerPass = subscribeHerPassSettings((cloudSettings) => {
-      setHerPassSettings(cloudSettings);
-      saveStoredBoardingPassSettings(cloudSettings);
-    });
-
-    const unsubSyncMeta = subscribeSyncMeta((meta) => {
-      if (lastSyncMetaRef.current !== meta.updatedAt) {
-        lastSyncMetaRef.current = meta.updatedAt;
-        setCloudSyncVersion((v) => v + 1);
+    const hydrateCloudSettings = async () => {
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        return;
       }
-    });
+      try {
+        const snapshot = await fetchCloudAppSettingsOnce();
+        if (!active) return;
+        if (snapshot.appConfig || snapshot.agendaCountdown) {
+          setConfig((prev) => ({
+            ...(snapshot.appConfig ?? prev),
+            agendaCountdown:
+              snapshot.agendaCountdown ??
+              prev.agendaCountdown ??
+              { ...DEFAULT_AGENDA_COUNTDOWN },
+          }));
+        }
+        if (snapshot.herPassSettings) {
+          setHerPassSettings(snapshot.herPassSettings);
+          saveStoredBoardingPassSettings(snapshot.herPassSettings);
+        }
+      } catch {
+        // Keep server/local fallback settings when cloud is transiently unavailable
+      }
+    };
+
+    void hydrateCloudSettings();
+
+    let unsubSyncMeta: (() => void) | null = null;
+    const attachMetaListener = () => {
+      if (unsubSyncMeta) return;
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+      unsubSyncMeta = subscribeSyncMeta((meta) => {
+        if (lastSyncMetaRef.current !== null && lastSyncMetaRef.current !== meta.updatedAt) {
+          lastSyncMetaRef.current = meta.updatedAt;
+          setCloudSyncVersion((v) => v + 1);
+          void hydrateCloudSettings();
+        } else if (lastSyncMetaRef.current === null) {
+          lastSyncMetaRef.current = meta.updatedAt;
+        }
+      });
+    };
+
+    const handleOnline = () => {
+      attachMetaListener();
+      void hydrateCloudSettings();
+    };
+
+    const handleOffline = () => {
+      if (unsubSyncMeta) {
+        unsubSyncMeta();
+        unsubSyncMeta = null;
+      }
+    };
+
+    // Delay the single live heartbeat listener slightly so initial HTTP requests complete first
+    const attachTimer = window.setTimeout(attachMetaListener, 400);
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
 
     return () => {
-      unsubConfig();
-      unsubCountdown();
-      unsubHerPass();
-      unsubSyncMeta();
+      active = false;
+      window.clearTimeout(attachTimer);
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+      if (unsubSyncMeta) {
+        unsubSyncMeta();
+      }
     };
   }, []);
 
@@ -150,20 +186,11 @@ function AppContent() {
       // Ignore storage unavailability
     }
 
-    const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
-    const applyTheme = () => {
-      const isDark =
-        themeMode === 'dark' || (themeMode === 'system' && mediaQuery.matches);
-      document.documentElement.classList.toggle('dark', isDark);
-    };
-
-    applyTheme();
-    if (themeMode !== 'system') return;
-
-    mediaQuery.addEventListener('change', applyTheme);
-    return () => {
-      mediaQuery.removeEventListener('change', applyTheme);
-    };
+    const root = document.documentElement;
+    root.classList.toggle('dark', themeMode === 'dark');
+    root.classList.toggle('theme-manga', themeMode === 'manga');
+    root.classList.toggle('theme-glass', themeMode === 'liquid-glass');
+    root.dataset.uiStyle = themeMode;
   }, [themeMode]);
 
   const handleHerPassSettingsChange = useCallback((next: HerBoardingPassSettings) => {
@@ -190,7 +217,7 @@ function AppContent() {
   }
 
   return (
-    <div className="flex min-h-screen flex-col bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
+    <div className="app-shell flex min-h-screen flex-col bg-slate-50 text-slate-900 transition-colors duration-200 dark:bg-slate-950 dark:text-slate-100">
       <OfflineIndicator />
 
       {/* 3-Zone Top Navigation Bar */}

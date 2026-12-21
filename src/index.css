@@ -26,6 +26,191 @@
   }
 }
 
+/* =====================================================================
+   STYLE 1: MANGA (Default) — Ink Borders, Paper Tone & Halftone Dots
+   ===================================================================== */
+html.theme-manga,
+html.theme-manga body {
+  background-color: #f6f1e6;
+  background-image: radial-gradient(rgba(15, 23, 42, 0.085) 1px, transparent 1px);
+  background-size: 11px 11px;
+  color: #0f172a;
+}
+
+html.theme-manga .app-shell {
+  background-color: transparent !important;
+}
+
+html.theme-manga header {
+  background-color: #fffdf7 !important;
+  border-bottom: 2.5px solid #0f172a !important;
+  box-shadow: 0 3px 0 #0f172a;
+}
+
+html.theme-manga footer {
+  background-color: #fffdf7 !important;
+  border-top: 2.5px solid #0f172a !important;
+}
+
+html.theme-manga h1,
+html.theme-manga h2,
+html.theme-manga h3 {
+  letter-spacing: -0.028em;
+}
+
+html.theme-manga main .rounded-xl.border,
+html.theme-manga main .rounded-2xl.border,
+html.theme-manga [role="menu"].rounded-xl.border,
+html.theme-manga aside.border-r {
+  background-color: #fffdf8;
+  border-color: #0f172a !important;
+  border-width: 2px !important;
+  box-shadow: 4px 4px 0 #0f172a;
+}
+
+/* Keep nested flat summary boxes slightly softer so comic depth stays crisp */
+html.theme-manga main .rounded-xl.border .rounded-xl.border,
+html.theme-manga main .rounded-2xl.border .rounded-xl.border,
+html.theme-manga main .rounded-xl.border .rounded-lg.border {
+  border-color: #0f172a !important;
+  border-width: 1.5px !important;
+  box-shadow: 2px 2px 0 #0f172a;
+}
+
+html.theme-manga main button.border,
+html.theme-manga main a.border,
+html.theme-manga header button.border {
+  border-color: #0f172a !important;
+  border-width: 2px !important;
+  box-shadow: 2.5px 2.5px 0 #0f172a;
+}
+
+html.theme-manga main button.border:hover,
+html.theme-manga main a.border:hover,
+html.theme-manga header button.border:hover {
+  transform: translate(-1px, -1px);
+  box-shadow: 3.5px 3.5px 0 #0f172a;
+}
+
+html.theme-manga main button.border:active,
+html.theme-manga main a.border:active,
+html.theme-manga header button.border:active {
+  transform: translate(1.5px, 1.5px);
+  box-shadow: 1px 1px 0 #0f172a;
+}
+
+html.theme-manga main button.bg-teal-700,
+html.theme-manga main button[type="submit"].bg-teal-700 {
+  border: 2px solid #0f172a;
+  box-shadow: 2.5px 2.5px 0 #0f172a;
+}
+
+/* Keep search input itself crisp and clean inside its inked frame */
+html.theme-manga main form input.bg-transparent {
+  border: none !important;
+  box-shadow: none !important;
+}
+
+/* Subtle halftone frame accent on countdown reminder toast */
+html.theme-manga [role="status"].bg-teal-700 {
+  border: 2px solid #0f172a !important;
+  box-shadow: 3px 3px 0 #0f172a !important;
+}
+
+/* Print-safe override so printed Boarding Pass stays clean */
+@media print {
+  html.theme-manga,
+  html.theme-manga body {
+    background-image: none !important;
+    background-color: #ffffff !important;
+  }
+}
+
+/* =====================================================================
+   STYLE 3: LIQUID GLASS — Frosted Translucent Glass & Atmospheric Mesh
+   ===================================================================== */
+html.theme-glass,
+html.theme-glass body {
+  background-color: #e4f2f7;
+  background-image:
+    radial-gradient(at 12% 14%, rgba(20, 184, 166, 0.24) 0px, transparent 48%),
+    radial-gradient(at 88% 12%, rgba(56, 189, 248, 0.26) 0px, transparent 46%),
+    radial-gradient(at 78% 82%, rgba(16, 185, 129, 0.20) 0px, transparent 50%),
+    radial-gradient(at 18% 84%, rgba(99, 102, 241, 0.16) 0px, transparent 48%);
+  background-attachment: fixed;
+  color: #0f172a;
+}
+
+html.theme-glass .app-shell {
+  background-color: transparent !important;
+}
+
+html.theme-glass header {
+  background-color: rgba(255, 255, 255, 0.54) !important;
+  backdrop-filter: blur(20px) saturate(175%);
+  -webkit-backdrop-filter: blur(20px) saturate(175%);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.78) !important;
+  box-shadow: 0 4px 24px -12px rgba(15, 118, 110, 0.18), inset 0 -1px 0 rgba(15, 118, 110, 0.08);
+}
+
+html.theme-glass footer {
+  background-color: rgba(255, 255, 255, 0.45) !important;
+  backdrop-filter: blur(16px) saturate(160%);
+  -webkit-backdrop-filter: blur(16px) saturate(160%);
+  border-top: 1px solid rgba(255, 255, 255, 0.72) !important;
+}
+
+html.theme-glass main .rounded-xl.border,
+html.theme-glass main .rounded-2xl.border,
+html.theme-glass [role="menu"].rounded-xl.border,
+html.theme-glass aside.border-r {
+  background-color: rgba(255, 255, 255, 0.56);
+  backdrop-filter: blur(18px) saturate(170%);
+  -webkit-backdrop-filter: blur(18px) saturate(170%);
+  border-color: rgba(255, 255, 255, 0.8) !important;
+  box-shadow:
+    0 12px 32px -14px rgba(15, 118, 110, 0.18),
+    0 2px 8px rgba(15, 23, 42, 0.04),
+    inset 0 1px 0 rgba(255, 255, 255, 0.92);
+}
+
+html.theme-glass main button.border,
+html.theme-glass main a.border,
+html.theme-glass header button.border {
+  background-color: rgba(255, 255, 255, 0.58);
+  backdrop-filter: blur(14px) saturate(165%);
+  -webkit-backdrop-filter: blur(14px) saturate(165%);
+  border-color: rgba(255, 255, 255, 0.84) !important;
+  box-shadow:
+    0 6px 18px -10px rgba(15, 118, 110, 0.22),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+}
+
+html.theme-glass main button.border:hover,
+html.theme-glass main a.border:hover,
+html.theme-glass header button.border:hover {
+  background-color: rgba(255, 255, 255, 0.78);
+}
+
+html.theme-glass main button.bg-teal-700,
+html.theme-glass main button[type="submit"].bg-teal-700 {
+  background: linear-gradient(135deg, rgba(15, 118, 110, 0.92), rgba(13, 148, 136, 0.88));
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  box-shadow:
+    0 10px 22px -10px rgba(15, 118, 110, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.38);
+}
+
+html.theme-glass [role="status"].bg-teal-700 {
+  background: linear-gradient(135deg, rgba(15, 118, 110, 0.88), rgba(6, 95, 70, 0.9)) !important;
+  backdrop-filter: blur(16px) saturate(170%);
+  -webkit-backdrop-filter: blur(16px) saturate(170%);
+  border-color: rgba(255, 255, 255, 0.45) !important;
+  box-shadow:
+    0 14px 28px -12px rgba(15, 118, 110, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }

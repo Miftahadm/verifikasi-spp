@@ -392,6 +392,45 @@ export function subscribeAgendaCountdown(
   );
 }
 
+export interface CloudAppSettingsSnapshot {
+  appConfig: AppConfig | null;
+  agendaCountdown: AgendaCountdownConfig | null;
+  herPassSettings: HerBoardingPassSettings | null;
+}
+
+export async function fetchCloudAppSettingsOnce(): Promise<CloudAppSettingsSnapshot> {
+  const [configRes, countdownRes, herPassRes] = await Promise.allSettled([
+    getDoc(doc(db, 'settings', 'app_config')),
+    getDoc(doc(db, 'settings', 'agenda_countdown')),
+    getDoc(doc(db, 'settings', 'her_boarding_pass')),
+  ]);
+
+  const checkPermissionError = (res: PromiseSettledResult<unknown>, path: string) => {
+    if (res.status === 'rejected' && !isTransientFirestoreError(res.reason)) {
+      handleFirestoreError(res.reason, OperationType.GET, path);
+    }
+  };
+
+  checkPermissionError(configRes, 'settings/app_config');
+  checkPermissionError(countdownRes, 'settings/agenda_countdown');
+  checkPermissionError(herPassRes, 'settings/her_boarding_pass');
+
+  return {
+    appConfig:
+      configRes.status === 'fulfilled' && configRes.value.exists()
+        ? parseAppConfigDoc(configRes.value.data() as Record<string, unknown>)
+        : null,
+    agendaCountdown:
+      countdownRes.status === 'fulfilled' && countdownRes.value.exists()
+        ? parseAgendaCountdownDoc(countdownRes.value.data() as Record<string, unknown>)
+        : null,
+    herPassSettings:
+      herPassRes.status === 'fulfilled' && herPassRes.value.exists()
+        ? parseHerPassDoc(herPassRes.value.data() as Record<string, unknown>)
+        : null,
+  };
+}
+
 export function subscribeSyncMeta(onData: (meta: CloudSyncMeta) => void): () => void {
   const path = 'syncMeta/latest';
   return onSnapshot(
