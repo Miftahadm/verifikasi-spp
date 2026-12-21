@@ -437,13 +437,22 @@ export function resetPortalDataToEmptyDefault(): { content: PortalContent } {
   return { content: emptyContent };
 }
 
+function isUnsafeObjectKey(key: string): boolean {
+  return !key || key === '__proto__' || key === 'constructor' || key === 'prototype';
+}
+
 export function getStudentPortalProfile(
   bsi: string,
   student?: Pick<SantriRecord, 'kelas' | 'sudahHer'>
 ): SantriPortalProfile {
   const cleanBsi = bsi.trim().replace(/\s+/g, '');
+  if (isUnsafeObjectKey(cleanBsi)) {
+    return buildEmptyStudentPortalProfile('');
+  }
   const store = readPortalStore();
-  const saved = store.studentProfiles[cleanBsi];
+  const saved = Object.prototype.hasOwnProperty.call(store.studentProfiles, cleanBsi)
+    ? store.studentProfiles[cleanBsi]
+    : undefined;
   if (saved) {
     return {
       ...saved,
@@ -517,9 +526,14 @@ export function updateStudentPortalProfile(
   student?: Pick<SantriRecord, 'kelas' | 'sudahHer'>
 ): SantriPortalProfile {
   const cleanBsi = bsi.trim().replace(/\s+/g, '');
+  if (isUnsafeObjectKey(cleanBsi)) {
+    throw Object.assign(new Error('Nomor BSI tidak valid.'), { statusCode: 400 });
+  }
   const store = readPortalStore();
   const existing =
-    store.studentProfiles[cleanBsi] ??
+    (Object.prototype.hasOwnProperty.call(store.studentProfiles, cleanBsi)
+      ? store.studentProfiles[cleanBsi]
+      : undefined) ??
     (store.emptyMode
       ? buildEmptyStudentPortalProfile(cleanBsi)
       : buildDefaultStudentPortalProfile(cleanBsi, student));

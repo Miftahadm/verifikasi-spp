@@ -43,13 +43,17 @@ import {
 export function createApp() {
   const app = express();
   app.disable('x-powered-by');
+  if (process.env.NODE_ENV === 'production' || process.env.TRUST_PROXY === 'true') {
+    app.set('trust proxy', 1);
+  }
   app.use(express.json({ limit: '1.5mb' }));
 
-  // Lightweight baseline response hardening headers
+  // Lightweight baseline response hardening headers (avoid X-Frame-Options for iframe preview)
   app.use((_req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
     next();
   });
 
@@ -59,28 +63,96 @@ export function createApp() {
     next();
   });
 
-  // Lightweight in-memory rate limiter for admin login attempts
-  const loginAttempts = new Map<string, { count: number; resetAt: number }>();
-  const LOGIN_WINDOW_MS = 5 * 60_000;
-  const MAX_LOGIN_ATTEMPTS = 15;
+  // Strict admin login lockout: maximum 2 failed attempts per IP
+  const ADMIN_LOCKOUT_MESSAGE = "Mohon ma'af, ini hanya untuk Admin. Terima kasih";
+  const MAX_FAILED_LOGIN_ATTEMPTS = 2;
+  const LOGIN_LOCKOUT_MS = 10 * 60_000;
+  const MAX_TRACKED_IPS = 2000;
+  const loginAttempts = new Map<string, { failures: number; lockedUntil: number; resetAt: number }>();
 
-  const checkLoginRateLimit = (ip: string): boolean => {
-    const now = Date.now();
-    if (loginAttempts.size > 500) {
-      for (const [k, v] of loginAttempts) {
-        if (v.resetAt <= now) loginAttempts.delete(k);
+  const pruneMap = <T extends { resetAt: number }>(map: Map<string, T>, now: number) => {
+    if (map.size > MAX_TRACKED_IPS) {
+      for (const [k, v] of map) {
+        if (v.resetAt <= now) map.delete(k);
+      }
+      if (map.size > MAX_TRACKED_IPS) {
+        const overflow = map.size - MAX_TRACKED_IPS;
+        let removed = 0;
+        for (const k of map.keys()) {
+          map.delete(k);
+          removed += 1;
+          if (removed >= overflow) break;
+        }
       }
     }
+  };
+
+  const getLoginLockState = (ip: string) => {
+    const now = Date.now();
     const entry = loginAttempts.get(ip);
     if (!entry || entry.resetAt <= now) {
-      loginAttempts.set(ip, { count: 1, resetAt: now + LOGIN_WINDOW_MS });
+      if (entry) loginAttempts.delete(ip);
+      return { locked: false, retryAfterSeconds: 0, remainingAttempts: MAX_FAILED_LOGIN_ATTEMPTS };
+    }
+    if (entry.lockedUntil > now) {
+      return {
+        locked: true,
+        retryAfterSeconds: Math.max(1, Math.ceil((entry.lockedUntil - now) / 1000)),
+        remainingAttempts: 0,
+      };
+    }
+    return {
+      locked: false,
+      retryAfterSeconds: 0,
+      remainingAttempts: Math.max(0, MAX_FAILED_LOGIN_ATTEMPTS - entry.failures),
+    };
+  };
+
+  const recordFailedLogin = (ip: string) => {
+    const now = Date.now();
+    pruneMap(loginAttempts, now);
+    const existing = loginAttempts.get(ip);
+    const baseFailures = existing && existing.resetAt > now ? existing.failures : 0;
+    const failures = baseFailures + 1;
+    const isNowLocked = failures >= MAX_FAILED_LOGIN_ATTEMPTS;
+    const lockedUntil = isNowLocked ? now + LOGIN_LOCKOUT_MS : 0;
+    loginAttempts.set(ip, {
+      failures,
+      lockedUntil,
+      resetAt: now + LOGIN_LOCKOUT_MS,
+    });
+    return {
+      locked: isNowLocked,
+      retryAfterSeconds: isNowLocked ? Math.ceil(LOGIN_LOCKOUT_MS / 1000) : 0,
+      remainingAttempts: Math.max(0, MAX_FAILED_LOGIN_ATTEMPTS - failures),
+    };
+  };
+
+  // Lightweight rate limiter for public Walsan lookups & admin password changes
+  const walsanBuckets = new Map<string, { count: number; resetAt: number }>();
+  const WALSAN_WINDOW_MS = 60_000;
+  const MAX_WALSAN_PER_WINDOW = 60;
+  const checkWalsanRateLimit = (ip: string): boolean => {
+    const now = Date.now();
+    pruneMap(walsanBuckets, now);
+    const entry = walsanBuckets.get(ip);
+    if (!entry || entry.resetAt <= now) {
+      walsanBuckets.set(ip, { count: 1, resetAt: now + WALSAN_WINDOW_MS });
       return true;
     }
-    if (entry.count >= MAX_LOGIN_ATTEMPTS) {
+    if (entry.count >= MAX_WALSAN_PER_WINDOW) {
       return false;
     }
     entry.count += 1;
     return true;
+  };
+
+  const passwordChangeFailures = new Map<string, { failures: number; resetAt: number }>();
+  const isValidBsiParam = (raw: string): boolean => {
+    const clean = raw.trim().replace(/\s+/g, '');
+    if (clean.length < 4 || clean.length > 40) return false;
+    if (clean === '__proto__' || clean === 'constructor' || clean === 'prototype') return false;
+    return /^[a-zA-Z0-9._-]+$/.test(clean);
   };
 
   app.get('/api/health', (_req, res) => {
@@ -105,10 +177,18 @@ export function createApp() {
   // Strictly Read-Only Walsan BSI search endpoint
   app.get('/api/walsan/search', async (req, res, next) => {
     try {
+      const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+      if (!checkWalsanRateLimit(clientIp)) {
+        res.status(429).json({
+          error: 'Terlalu banyak permintaan pencarian. Silakan tunggu sebentar.',
+        });
+        return;
+      }
+
       const bsiRaw = typeof req.query.bsi === 'string' ? req.query.bsi.trim() : '';
-      if (!bsiRaw || bsiRaw.replace(/\s+/g, '').length < 4) {
+      if (!bsiRaw || bsiRaw.replace(/\s+/g, '').length < 4 || bsiRaw.length > 40) {
         res.status(400).json({
-          error: 'Masukkan minimal 4 digit Nomor BSI untuk melakukan pencarian.',
+          error: 'Masukkan 4–40 karakter Nomor BSI yang valid untuk melakukan pencarian.',
         });
         return;
       }
@@ -116,7 +196,7 @@ export function createApp() {
       const student = await findStudentByBsi(bsiRaw);
       if (!student) {
         res.status(404).json({
-          error: `Data santri dengan Nomor BSI "${bsiRaw}" tidak ditemukan.`,
+          error: 'Data santri dengan Nomor BSI tersebut tidak ditemukan.',
         });
         return;
       }
@@ -139,8 +219,16 @@ export function createApp() {
 
   app.get('/api/walsan/portal', async (req, res, next) => {
     try {
+      const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+      if (!checkWalsanRateLimit(clientIp)) {
+        res.status(429).json({
+          error: 'Terlalu banyak permintaan. Silakan tunggu sebentar.',
+        });
+        return;
+      }
+
       const bsiRaw = typeof req.query.bsi === 'string' ? req.query.bsi.trim() : '';
-      if (!bsiRaw || bsiRaw.replace(/\s+/g, '').length < 4) {
+      if (!bsiRaw || bsiRaw.replace(/\s+/g, '').length < 4 || bsiRaw.length > 40) {
         res.status(400).json({ error: 'Nomor BSI tidak valid.' });
         return;
       }
@@ -168,8 +256,16 @@ export function createApp() {
   });
 
   // Admin auth status & login/bootstrap
-  app.get('/api/admin/auth-status', (_req, res) => {
-    res.json(getAuthStatus());
+  app.get('/api/admin/auth-status', (req, res) => {
+    const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+    const lock = getLoginLockState(clientIp);
+    res.json({
+      ...getAuthStatus(),
+      loginLocked: lock.locked,
+      remainingAttempts: lock.remainingAttempts,
+      retryAfterSeconds: lock.retryAfterSeconds,
+      ...(lock.locked ? { lockoutMessage: ADMIN_LOCKOUT_MESSAGE } : {}),
+    });
   });
 
   app.post('/api/admin/setup', (req, res) => {
@@ -202,16 +298,36 @@ export function createApp() {
     }
 
     const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
-    if (!checkLoginRateLimit(clientIp)) {
+    const lockState = getLoginLockState(clientIp);
+    if (lockState.locked) {
+      res.setHeader('Retry-After', String(lockState.retryAfterSeconds));
       res.status(429).json({
-        error: 'Terlalu banyak percobaan login. Silakan tunggu beberapa menit sebelum mencoba lagi.',
+        error: ADMIN_LOCKOUT_MESSAGE,
+        locked: true,
+        remainingAttempts: 0,
+        retryAfterSeconds: lockState.retryAfterSeconds,
       });
       return;
     }
 
     const passcode = typeof req.body?.passcode === 'string' ? req.body.passcode.trim() : '';
     if (!passcode || !verifyAdminPasscode(passcode)) {
-      res.status(401).json({ error: 'Password admin tidak sesuai.' });
+      const nextState = recordFailedLogin(clientIp);
+      if (nextState.locked) {
+        res.setHeader('Retry-After', String(nextState.retryAfterSeconds));
+        res.status(429).json({
+          error: ADMIN_LOCKOUT_MESSAGE,
+          locked: true,
+          remainingAttempts: 0,
+          retryAfterSeconds: nextState.retryAfterSeconds,
+        });
+        return;
+      }
+      res.status(401).json({
+        error: `Password admin tidak sesuai. Sisa percobaan: ${nextState.remainingAttempts} kali.`,
+        locked: false,
+        remainingAttempts: nextState.remainingAttempts,
+      });
       return;
     }
 
@@ -273,6 +389,10 @@ export function createApp() {
   app.patch('/api/admin/students/:bsi/payments', requireAdminAuth, async (req, res, next) => {
     try {
       const bsi = typeof req.params.bsi === 'string' ? req.params.bsi : '';
+      if (!isValidBsiParam(bsi)) {
+        res.status(400).json({ error: 'Nomor BSI tidak valid.' });
+        return;
+      }
       const rawUpdates = req.body?.payments;
       if (!rawUpdates || typeof rawUpdates !== 'object') {
         res.status(400).json({ error: 'Payload payments tidak valid.' });
@@ -310,6 +430,10 @@ export function createApp() {
   app.patch('/api/admin/students/:bsi/her', requireAdminAuth, async (req, res, next) => {
     try {
       const bsi = typeof req.params.bsi === 'string' ? req.params.bsi : '';
+      if (!isValidBsiParam(bsi)) {
+        res.status(400).json({ error: 'Nomor BSI tidak valid.' });
+        return;
+      }
       const body = req.body;
       if (!body || typeof body !== 'object') {
         res.status(400).json({ error: 'Payload pembaruan HER tidak valid.' });
@@ -392,6 +516,10 @@ export function createApp() {
   app.get('/api/admin/portal/student/:bsi', requireAdminAuth, async (req, res, next) => {
     try {
       const bsi = String(req.params.bsi || '').trim();
+      if (!isValidBsiParam(bsi)) {
+        res.status(400).json({ error: 'Nomor BSI tidak valid.' });
+        return;
+      }
       const student = await findStudentByBsi(bsi);
       res.json({
         profile: getStudentPortalProfile(bsi, student ?? undefined),
@@ -404,6 +532,10 @@ export function createApp() {
   app.put('/api/admin/portal/student/:bsi', requireAdminAuth, async (req, res, next) => {
     try {
       const bsi = String(req.params.bsi || '').trim();
+      if (!isValidBsiParam(bsi)) {
+        res.status(400).json({ error: 'Nomor BSI tidak valid.' });
+        return;
+      }
       const body = req.body;
       if (!body || typeof body !== 'object') {
         res.status(400).json({ error: 'Data profil santri tidak valid.' });
@@ -491,11 +623,24 @@ export function createApp() {
       return;
     }
 
+    const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+    const now = Date.now();
+    pruneMap(passwordChangeFailures, now);
+    const pwEntry = passwordChangeFailures.get(clientIp);
+    if (pwEntry && pwEntry.resetAt > now && pwEntry.failures >= 5) {
+      res.status(429).json({
+        error: 'Terlalu banyak percobaan ubah password. Silakan tunggu beberapa menit.',
+      });
+      return;
+    }
+
     const currentPasscode =
       typeof req.body?.currentPasscode === 'string' ? req.body.currentPasscode.trim() : '';
     const newPasscode = typeof req.body?.newPasscode === 'string' ? req.body.newPasscode.trim() : '';
 
     if (!verifyAdminPasscode(currentPasscode)) {
+      const nextFailures = pwEntry && pwEntry.resetAt > now ? pwEntry.failures + 1 : 1;
+      passwordChangeFailures.set(clientIp, { failures: nextFailures, resetAt: now + LOGIN_LOCKOUT_MS });
       res.status(401).json({ error: 'Password saat ini salah.' });
       return;
     }
@@ -509,6 +654,7 @@ export function createApp() {
       res.status(500).json({ error: 'Gagal memperbarui password admin.' });
       return;
     }
+    passwordChangeFailures.delete(clientIp);
     res.json({ updated: true });
   });
 

@@ -452,6 +452,20 @@ export function WalsanSearchView({
             </div>
           );
 
+          const safeActionHref = (rawUrl: string): string => {
+            const trimmed = (rawUrl || '').trim();
+            if (!trimmed) return '#';
+            if (trimmed.startsWith('#') || (trimmed.startsWith('/') && !trimmed.startsWith('//'))) {
+              return trimmed;
+            }
+            try {
+              const parsed = new URL(trimmed);
+              return parsed.protocol === 'https:' || parsed.protocol === 'http:' ? parsed.toString() : '#';
+            } catch {
+              return '#';
+            }
+          };
+
           return (
             <div className="mt-5 w-full max-w-2xl">
               {config.buttonLayout === 'centered-row' && (
@@ -459,7 +473,7 @@ export function WalsanSearchView({
                   {quickActions.map((item) => (
                     <a
                       key={item.id}
-                      href={item.url}
+                      href={safeActionHref(item.url)}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-medium text-slate-700 transition hover:border-teal-600 hover:text-teal-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:border-teal-500 dark:hover:text-teal-300"
@@ -479,7 +493,7 @@ export function WalsanSearchView({
                       {quickActions.map((item) => (
                         <a
                           key={item.id}
-                          href={item.url}
+                          href={safeActionHref(item.url)}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="flex flex-col rounded-xl border border-slate-200 bg-white p-4 text-left transition hover:border-teal-600 dark:border-slate-700 dark:bg-slate-900 dark:hover:border-teal-500"
@@ -507,7 +521,7 @@ export function WalsanSearchView({
                     <span key={item.id} className="inline-flex items-center gap-3">
                       {idx > 0 && <span aria-hidden="true">·</span>}
                       <a
-                        href={item.url}
+                        href={safeActionHref(item.url)}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="font-medium text-teal-700 hover:underline dark:text-teal-400"

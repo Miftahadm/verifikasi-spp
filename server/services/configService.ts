@@ -152,7 +152,7 @@ export function sanitizeAgendaCountdown(
 export function sanitizeActionUrl(rawUrl: string): string {
   const trimmed = rawUrl.trim();
   if (!trimmed) return '#';
-  if (trimmed.startsWith('#') || trimmed.startsWith('/')) {
+  if (trimmed.startsWith('#') || (trimmed.startsWith('/') && !trimmed.startsWith('//'))) {
     return trimmed;
   }
   try {

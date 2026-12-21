@@ -71,6 +71,23 @@ function getCell(row: string[], idx: number | undefined): string {
   return (row[idx] ?? '').trim();
 }
 
+function sanitizePhotoUrl(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  if (trimmed.startsWith('/') && !trimmed.startsWith('//')) {
+    return trimmed.slice(0, 500);
+  }
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      return parsed.toString().slice(0, 500);
+    }
+    return '';
+  } catch {
+    return '';
+  }
+}
+
 export function parseMatrixToRecords(matrix: string[][]): ParsedSheetData {
   if (matrix.length === 0) {
     return { headers: [], colIndices: {}, students: [] };
@@ -166,7 +183,7 @@ export function parseMatrixToRecords(matrix: string[][]): ParsedSheetData {
       sudahHer: getCell(row, idxSudahHer),
       herKelas: getCell(row, idxHerKelas),
       herNaikKelas: getCell(row, idxHerNaikKelas),
-      linkFoto: getCell(row, idxLinkFoto),
+      linkFoto: sanitizePhotoUrl(getCell(row, idxLinkFoto)),
       siCashless: getCell(row, idxSiCashless),
       saldoCashless: getCell(row, idxSaldoCashless),
       nis: getCell(row, idxNis),

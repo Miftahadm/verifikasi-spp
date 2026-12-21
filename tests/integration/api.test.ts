@@ -435,6 +435,86 @@ describe('adm 2027 API Integration Tests (Walsan & Admin)', () => {
     expect(verifyPublicRes.body.agendaCountdown.title).toBe('Agenda Tanpa Edaran');
     expect(verifyPublicRes.body.agendaCountdown.circularUrl).toBe('');
   });
+
+  it('enforces baseline security headers, URL sanitization, and BSI param validation', async () => {
+    const healthRes = await request(app).get('/api/health');
+    expect(healthRes.headers['x-powered-by']).toBeUndefined();
+    expect(healthRes.headers['x-frame-options']).toBeUndefined();
+    expect(healthRes.headers['x-content-type-options']).toBe('nosniff');
+    expect(healthRes.headers['referrer-policy']).toBe('strict-origin-when-cross-origin');
+    expect(healthRes.headers['cross-origin-opener-policy']).toBe('same-origin-allow-popups');
+
+    // Long query strings rejected on public search
+    const longBsiRes = await request(app).get(`/api/walsan/search?bsi=${'1'.repeat(60)}`);
+    expect(longBsiRes.status).toBe(400);
+
+    // Unsafe / malformed :bsi params rejected on admin routes
+    const protoPortalRes = await request(app)
+      .get('/api/admin/portal/student/__proto__')
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(protoPortalRes.status).toBe(400);
+
+    const shortPayRes = await request(app)
+      .patch('/api/admin/students/ab/payments')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ payments: { JAN: '2027.01.01' } });
+    expect(shortPayRes.status).toBe(400);
+
+    // Protocol-relative and javascript: URLs neutralized in quickActions
+    const cfgRes = await request(app)
+      .put('/api/admin/config')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        quickActions: [
+          { id: 'qa-bad-1', label: 'Proto', description: '', url: '//evil.example/phish' },
+          { id: 'qa-bad-2', label: 'Js', description: '', url: 'javascript:alert(1)' },
+          { id: 'qa-good', label: 'WA', description: '', url: 'https://wa.me/6281532920683' },
+        ],
+      });
+    expect(cfgRes.status).toBe(200);
+    expect(cfgRes.body.config.quickActions[0].url).toBe('#');
+    expect(cfgRes.body.config.quickActions[1].url).toBe('#');
+    expect(cfgRes.body.config.quickActions[2].url).toBe('https://wa.me/6281532920683');
+
+    // Malformed JSON body returns clean 400
+    const badJsonRes = await request(app)
+      .post('/api/admin/login')
+      .set('Content-Type', 'application/json')
+      .send('{invalid-json');
+    expect(badJsonRes.status).toBe(400);
+    expect(badJsonRes.body.error).toBe('Format JSON tidak valid.');
+  });
+
+  it('locks Admin login after 2 failed attempts with the exact warning message', async () => {
+    const isolatedApp = createApp();
+
+    const firstFail = await request(isolatedApp)
+      .post('/api/admin/login')
+      .send({ passcode: 'salah1' });
+    expect(firstFail.status).toBe(401);
+    expect(firstFail.body.locked).toBe(false);
+    expect(firstFail.body.remainingAttempts).toBe(1);
+
+    const secondFail = await request(isolatedApp)
+      .post('/api/admin/login')
+      .send({ passcode: 'salah2' });
+    expect(secondFail.status).toBe(429);
+    expect(secondFail.body.locked).toBe(true);
+    expect(secondFail.body.remainingAttempts).toBe(0);
+    expect(secondFail.body.error).toBe("Mohon ma'af, ini hanya untuk Admin. Terima kasih");
+    expect(Number(secondFail.headers['retry-after'])).toBeGreaterThan(0);
+
+    const statusLocked = await request(isolatedApp).get('/api/admin/auth-status');
+    expect(statusLocked.status).toBe(200);
+    expect(statusLocked.body.loginLocked).toBe(true);
+    expect(statusLocked.body.lockoutMessage).toBe("Mohon ma'af, ini hanya untuk Admin. Terima kasih");
+
+    // Even valid password must remain blocked while locked
+    const blockedValid = await request(isolatedApp)
+      .post('/api/admin/login')
+      .send({ passcode: '2027' });
+    expect(blockedValid.status).toBe(429);
+    expect(blockedValid.body.locked).toBe(true);
+    expect(blockedValid.body.error).toBe("Mohon ma'af, ini hanya untuk Admin. Terima kasih");
+  });
 });
-
-

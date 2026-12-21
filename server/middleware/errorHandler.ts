@@ -3,6 +3,8 @@ import { reportCriticalError } from '../services/monitoring.ts';
 
 export interface HttpError extends Error {
   statusCode?: number;
+  status?: number;
+  type?: string;
 }
 
 export function errorHandler(
@@ -11,13 +13,23 @@ export function errorHandler(
   res: Response,
   _next: NextFunction
 ): void {
-  const statusCode = typeof err.statusCode === 'number' && err.statusCode >= 400 ? err.statusCode : 500;
+  const rawStatus = typeof err.statusCode === 'number' ? err.statusCode : err.status;
+  const statusCode = typeof rawStatus === 'number' && rawStatus >= 400 && rawStatus < 600 ? rawStatus : 500;
 
   if (statusCode >= 500) {
     void reportCriticalError(err, `${req.method} ${req.path}`);
   }
 
+  let message = 'Terjadi kesalahan internal pada server.';
+  if (err.type === 'entity.parse.failed') {
+    message = 'Format JSON tidak valid.';
+  } else if (err.type === 'entity.too.large') {
+    message = 'Ukuran data melebihi batas yang diizinkan.';
+  } else if (statusCode < 500) {
+    message = err.message;
+  }
+
   res.status(statusCode).json({
-    error: statusCode >= 500 ? 'Terjadi kesalahan internal pada server.' : err.message,
+    error: message,
   });
 }

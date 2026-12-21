@@ -69,11 +69,14 @@ function readStoredAuth(): StoredAuth | null {
 function writeStoredAuth(passwordHash: string): void {
   const dataDir = getDataDir();
   fs.mkdirSync(dataDir, { recursive: true });
+  const authFile = getAuthFile();
+  const tmpFile = `${authFile}.${process.pid}.${Date.now()}.tmp`;
   const payload: StoredAuth = {
     passwordHash,
     updatedAt: new Date().toISOString(),
   };
-  fs.writeFileSync(getAuthFile(), JSON.stringify(payload, null, 2), 'utf-8');
+  fs.writeFileSync(tmpFile, JSON.stringify(payload, null, 2), { encoding: 'utf-8', mode: 0o600 });
+  fs.renameSync(tmpFile, authFile);
 }
 
 export const DEFAULT_ADMIN_PASSCODE = '2011';
