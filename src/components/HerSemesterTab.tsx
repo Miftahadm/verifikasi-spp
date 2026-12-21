@@ -7,6 +7,7 @@ import {
   FileSpreadsheet,
   FileText,
   ImageDown,
+  Lock,
   Plane,
   Save,
   Search,
@@ -33,6 +34,7 @@ import {
   formatHerNominal,
   isHerSettledClient,
 } from '../lib/herReports.ts';
+import { canDownloadBoardingPass } from '../lib/sppDisplay.ts';
 import type {
   AdminStatsSummary,
   AdminStudentsResponse,
@@ -371,6 +373,13 @@ export function HerSemesterTab({
   }
 
   async function handleQuickDownloadJpeg(student: SantriRecord) {
+    if (!canDownloadBoardingPass(student)) {
+      onNotice({
+        type: 'error',
+        text: `Boarding Pass (.jpg) untuk ${student.nama} terkunci karena pembayaran SPP belum mencapai Januari.`,
+      });
+      return;
+    }
     setDownloadingBsi(student.bsi);
     try {
       await downloadHerBoardingPassJpeg(student, passSettings);
@@ -807,15 +816,39 @@ export function HerSemesterTab({
                             <span>Preview</span>
                           </button>
 
-                          <button
-                            type="button"
-                            onClick={() => void handleQuickDownloadJpeg(student)}
-                            disabled={downloadingBsi === student.bsi}
-                            className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-800 transition hover:bg-emerald-100 disabled:opacity-50"
-                          >
-                            <ImageDown className="h-3.5 w-3.5" />
-                            <span>{downloadingBsi === student.bsi ? '...' : 'JPEG'}</span>
-                          </button>
+                          {(() => {
+                            const eligible = canDownloadBoardingPass(student);
+                            return (
+                              <button
+                                type="button"
+                                onClick={() => void handleQuickDownloadJpeg(student)}
+                                disabled={downloadingBsi === student.bsi || !eligible}
+                                title={
+                                  eligible
+                                    ? 'Unduh Boarding Pass (.jpg)'
+                                    : 'Terkunci: Pembayaran SPP belum mencapai Januari'
+                                }
+                                className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition ${
+                                  eligible
+                                    ? 'border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 disabled:opacity-50'
+                                    : 'cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400'
+                                }`}
+                              >
+                                {eligible ? (
+                                  <ImageDown className="h-3.5 w-3.5" />
+                                ) : (
+                                  <Lock className="h-3.5 w-3.5" />
+                                )}
+                                <span>
+                                  {downloadingBsi === student.bsi
+                                    ? '...'
+                                    : eligible
+                                      ? 'JPEG'
+                                      : 'Terkunci'}
+                                </span>
+                              </button>
+                            );
+                          })()}
                         </div>
                       </td>
                     </tr>

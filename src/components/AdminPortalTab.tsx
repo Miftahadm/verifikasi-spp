@@ -71,7 +71,7 @@ const MENU_CONTROL_ITEMS: Array<{
     id: 'buku-santri',
     keys: ['tahfidz', 'tahsin', 'prestasi'],
     label: 'Buku Konseling, Adab, Prestasi & Tahfidz Santri',
-    desc: 'Konseling, adab, disiplin, prestasi, capaian Tahfidz 30 Juz & Tahsin',
+    desc: 'Konseling, adab, disiplin, prestasi, serta Tahfidz & Tahsin terpadu',
     icon: Sparkles,
   },
   {
@@ -1394,351 +1394,406 @@ export function AdminPortalTab({
                   )}
                 </div>
 
-                {/* 2. Tahfidz & Peta 30 Juz + Riwayat Setoran */}
+                {/* 2. Tahfidz & Tahsin Al-Qur'an (Terpadu) */}
                 <div className="space-y-5 rounded-xl border border-slate-200 p-4">
-                  <div>
-                    <h3 className="text-xs font-semibold text-slate-900">
-                      Tahfidz &amp; Peta 30 Juz
-                    </h3>
-                    <p className="text-[11px] text-slate-500">
-                      Capaian hafalan, peta interaktif 30 juz, dan riwayat setoran.
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <h3 className="text-xs font-semibold text-slate-900">
+                        Tahfidz &amp; Tahsin Al-Qur&apos;an (Terpadu)
+                      </h3>
+                      <p className="text-[11px] text-slate-500">
+                        Input capaian hafalan Tahfidz, level &amp; modul Tahsin, peta interaktif 30 juz, serta riwayat setoran dalam satu form terpadu.
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold">
+                      <span className="rounded-md border border-teal-200 bg-teal-50 px-2.5 py-1 font-mono text-teal-800 tabular-nums">
+                        Tahfidz: {profile.tahfidzJuzCompleted} Juz ({profile.tahfidzPercent}%)
+                      </span>
+                      <span className="rounded-md border border-emerald-200 bg-emerald-50 px-2.5 py-1 font-mono text-emerald-800 tabular-nums">
+                        Tahsin: {Math.round(
+                          (profile.tahsinCompletedModules / Math.max(1, profile.tahsinTotalModules)) *
+                            100
+                        )}% ({profile.tahsinCompletedModules}/{profile.tahsinTotalModules} Modul)
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Ringkasan Capaian Tahfidz */}
+                  <div className="space-y-3 rounded-lg border border-slate-200 bg-slate-50/40 p-3.5">
+                    <p className="text-[11px] font-semibold uppercase tracking-wide text-teal-800">
+                      Capaian Tahfidz
                     </p>
-                  </div>
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-                  <div>
-                    <label className="block text-xs font-medium text-slate-700">
-                      Capaian Tahfidz (%)
-                    </label>
-                    <input
-                      type="number"
-                      step="0.1"
-                      min={0}
-                      max={100}
-                      value={profile.tahfidzPercent}
-                      onChange={(e) =>
-                        setProfile({
-                          ...profile,
-                          tahfidzPercent: Math.min(100, Math.max(0, Number(e.target.value) || 0)),
-                        })
-                      }
-                      className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-xs"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-medium text-slate-700">
-                      Juz Selesai (0–30)
-                    </label>
-                    <input
-                      type="number"
-                      min={0}
-                      max={30}
-                      value={profile.tahfidzJuzCompleted}
-                      onChange={(e) =>
-                        setProfile({
-                          ...profile,
-                          tahfidzJuzCompleted: Math.min(30, Math.max(0, Number(e.target.value) || 0)),
-                        })
-                      }
-                      className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-xs"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-medium text-slate-700">Total Ayat Terhafal</label>
-                    <input
-                      type="number"
-                      min={0}
-                      value={profile.tahfidzTotalAyat}
-                      onChange={(e) =>
-                        setProfile({
-                          ...profile,
-                          tahfidzTotalAyat: Math.max(0, Number(e.target.value) || 0),
-                        })
-                      }
-                      className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-xs"
-                    />
-                  </div>
-                  <div className="sm:col-span-2">
-                    <label className="block text-xs font-medium text-slate-700">
-                      Setoran Terakhir
-                    </label>
-                    <input
-                      type="text"
-                      value={profile.tahfidzLastSurah}
-                      onChange={(e) => setProfile({ ...profile, tahfidzLastSurah: e.target.value })}
-                      className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-medium text-slate-700">Target Berikutnya</label>
-                    <input
-                      type="text"
-                      value={profile.tahfidzNextTarget}
-                      onChange={(e) => setProfile({ ...profile, tahfidzNextTarget: e.target.value })}
-                      className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
-                    />
-                  </div>
-                </div>
-
-                {/* Peta Capaian 30 Juz Interaktif */}
-                <div className="rounded-lg border border-slate-200 bg-slate-50/50 p-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <h3 className="text-xs font-semibold text-slate-800">
-                        Peta Capaian 30 Juz (Klik Juz untuk mengubah status)
-                      </h3>
-                      <p className="text-[11px] text-slate-500">
-                        Siklus klik: Belum → Berjalan → Selesai → Tasmi&apos;. Otomatis memperbarui jumlah Juz selesai & persentase.
-                      </p>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => applySequentialJuz(profile.tahfidzJuzCompleted)}
-                        className="rounded border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:border-teal-600 hover:text-teal-700"
-                      >
-                        Sinkronkan dari Angka Juz ({profile.tahfidzJuzCompleted})
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => applySequentialJuz(0)}
-                        className="rounded border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-600 hover:border-rose-400 hover:text-rose-700"
-                      >
-                        Reset 30 Juz
-                      </button>
-                    </div>
-                  </div>
-
-                  <div className="mt-3 grid grid-cols-5 gap-2 sm:grid-cols-10">
-                    {profile.juzStatuses.map((item) => (
-                      <button
-                        key={item.juz}
-                        type="button"
-                        onClick={() => cycleJuzStatus(item.juz)}
-                        title={`Juz ${item.juz}: ${getJuzStatusLabel(item.status)} (klik untuk ubah)`}
-                        className={`flex flex-col items-center justify-center rounded-lg border px-1 py-2 transition ${getJuzEditorBtnClass(
-                          item.status
-                        )}`}
-                      >
-                        <span className="font-mono text-xs font-bold">{item.juz}</span>
-                        <span className="text-[9px] font-medium">
-                          {getJuzStatusLabel(item.status)}
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Riwayat Setoran Hafalan */}
-                <div className="space-y-3 border-t border-slate-100 pt-4">
-                  <div className="flex items-center justify-between gap-2">
-                    <div>
-                      <h3 className="text-xs font-semibold text-slate-800">
-                        Riwayat Setoran Hafalan & Murajaah
-                      </h3>
-                      <p className="text-[11px] text-slate-500">
-                        Ditampilkan pada daftar setoran & filter kategori Tahfidz Wali Santri.
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={addSetoranRow}
-                      className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-medium text-slate-700 whitespace-nowrap shrink-0 hover:border-teal-600 hover:text-teal-700"
-                    >
-                      <Plus className="h-3 w-3" />
-                      <span>Tambah Setoran</span>
-                    </button>
-                  </div>
-
-                  <div className="space-y-2.5">
-                    {profile.setoranHistory.map((item, idx) => (
-                      <div
-                        key={item.id}
-                        className="grid grid-cols-1 gap-2 rounded-lg border border-slate-200 bg-slate-50/60 p-3 sm:grid-cols-12"
-                      >
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                      <div>
+                        <label className="block text-xs font-medium text-slate-700">
+                          Capaian Tahfidz (%)
+                        </label>
                         <input
-                          type="text"
-                          value={item.date}
+                          type="number"
+                          step="0.1"
+                          min={0}
+                          max={100}
+                          value={profile.tahfidzPercent}
                           onChange={(e) =>
                             setProfile({
                               ...profile,
-                              setoranHistory: profile.setoranHistory.map((x, i) =>
-                                i === idx ? { ...x, date: e.target.value } : x
-                              ),
+                              tahfidzPercent: Math.min(100, Math.max(0, Number(e.target.value) || 0)),
                             })
                           }
-                          placeholder="Tanggal"
-                          className="rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs sm:col-span-2"
+                          className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs"
                         />
-                        <select
-                          value={item.type}
-                          onChange={(e) =>
-                            setProfile({
-                              ...profile,
-                              setoranHistory: profile.setoranHistory.map((x, i) =>
-                                i === idx
-                                  ? { ...x, type: e.target.value as TahfidzSetoranItem['type'] }
-                                  : x
-                              ),
-                            })
-                          }
-                          className="rounded border border-slate-300 bg-white px-2 py-1.5 text-xs sm:col-span-3"
-                        >
-                          <option value="Hafalan Baru">Hafalan Baru</option>
-                          <option value="Murajaah Wajib">Murajaah Wajib</option>
-                          <option value="Murajaah">Murajaah</option>
-                          <option value="Tasmi'">Tasmi&apos;</option>
-                        </select>
-                        <input
-                          type="text"
-                          value={item.surahRange}
-                          onChange={(e) =>
-                            setProfile({
-                              ...profile,
-                              setoranHistory: profile.setoranHistory.map((x, i) =>
-                                i === idx ? { ...x, surahRange: e.target.value } : x
-                              ),
-                            })
-                          }
-                          placeholder="Surah & Ayat"
-                          className="rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs sm:col-span-3"
-                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-medium text-slate-700">
+                          Juz Selesai (0–30)
+                        </label>
                         <input
                           type="number"
                           min={0}
-                          value={item.ayatCount}
+                          max={30}
+                          value={profile.tahfidzJuzCompleted}
                           onChange={(e) =>
                             setProfile({
                               ...profile,
-                              setoranHistory: profile.setoranHistory.map((x, i) =>
-                                i === idx ? { ...x, ayatCount: Math.max(0, Number(e.target.value) || 0) } : x
+                              tahfidzJuzCompleted: Math.min(
+                                30,
+                                Math.max(0, Number(e.target.value) || 0)
                               ),
                             })
                           }
-                          placeholder="Ayat"
-                          className="rounded border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs sm:col-span-1"
-                        />
-                        <input
-                          type="text"
-                          value={item.score}
-                          onChange={(e) =>
-                            setProfile({
-                              ...profile,
-                              setoranHistory: profile.setoranHistory.map((x, i) =>
-                                i === idx ? { ...x, score: e.target.value } : x
-                              ),
-                            })
-                          }
-                          placeholder="Nilai (Mumtaz)"
-                          className="rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs sm:col-span-2"
-                        />
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setProfile({
-                              ...profile,
-                              setoranHistory: profile.setoranHistory.filter((_, i) => i !== idx),
-                            })
-                          }
-                          aria-label="Hapus riwayat setoran"
-                          className="flex items-center justify-center rounded border border-slate-200 bg-white p-1.5 text-slate-400 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-600 sm:col-span-1"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                        <input
-                          type="text"
-                          value={item.note}
-                          onChange={(e) =>
-                            setProfile({
-                              ...profile,
-                              setoranHistory: profile.setoranHistory.map((x, i) =>
-                                i === idx ? { ...x, note: e.target.value } : x
-                              ),
-                            })
-                          }
-                          placeholder="Catatan Musyrif"
-                          className="rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs sm:col-span-12"
+                          className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs"
                         />
                       </div>
-                    ))}
+                      <div>
+                        <label className="block text-xs font-medium text-slate-700">
+                          Total Ayat Terhafal
+                        </label>
+                        <input
+                          type="number"
+                          min={0}
+                          value={profile.tahfidzTotalAyat}
+                          onChange={(e) =>
+                            setProfile({
+                              ...profile,
+                              tahfidzTotalAyat: Math.max(0, Number(e.target.value) || 0),
+                            })
+                          }
+                          className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs"
+                        />
+                      </div>
+                      <div className="sm:col-span-2">
+                        <label className="block text-xs font-medium text-slate-700">
+                          Setoran Terakhir
+                        </label>
+                        <input
+                          type="text"
+                          value={profile.tahfidzLastSurah}
+                          onChange={(e) =>
+                            setProfile({ ...profile, tahfidzLastSurah: e.target.value })
+                          }
+                          className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-medium text-slate-700">
+                          Target Berikutnya
+                        </label>
+                        <input
+                          type="text"
+                          value={profile.tahfidzNextTarget}
+                          onChange={(e) =>
+                            setProfile({ ...profile, tahfidzNextTarget: e.target.value })
+                          }
+                          className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
+                        />
+                      </div>
+                    </div>
                   </div>
-                </div>
-                </div>
 
-                {/* 3. Tahsin Al-Qur'an */}
-                <div className="space-y-4 rounded-xl border border-slate-200 p-4">
-                  <div>
-                    <h3 className="text-xs font-semibold text-slate-900">
-                      Tahsin Al-Qur&apos;an
-                    </h3>
-                    <p className="text-[11px] text-slate-500">
-                      Level, progres modul, dan catatan evaluasi tajwid &amp; makhraj.
-                    </p>
+                  {/* Ringkasan Program Tahsin */}
+                  <div className="space-y-3 rounded-lg border border-emerald-100 bg-emerald-50/35 p-3.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-[11px] font-semibold uppercase tracking-wide text-emerald-800">
+                        Program Tahsin &amp; Evaluasi Tajwid
+                      </p>
+                      <span className="font-mono text-[11px] font-semibold text-emerald-800 tabular-nums">
+                        {Math.min(
+                          100,
+                          Math.round(
+                            (profile.tahsinCompletedModules /
+                              Math.max(1, profile.tahsinTotalModules)) *
+                              100
+                          )
+                        )}
+                        % Selesai
+                      </span>
+                    </div>
+
+                    <div className="h-1.5 overflow-hidden rounded-full bg-emerald-100">
+                      <div
+                        className="h-full rounded-full bg-emerald-600 transition-all"
+                        style={{
+                          width: `${Math.min(
+                            100,
+                            Math.round(
+                              (profile.tahsinCompletedModules /
+                                Math.max(1, profile.tahsinTotalModules)) *
+                                100
+                            )
+                          )}%`,
+                        }}
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
+                      <div className="sm:col-span-2">
+                        <label className="block text-xs font-medium text-slate-700">
+                          Level / Tingkatan Tahsin
+                        </label>
+                        <input
+                          type="text"
+                          value={profile.tahsinLevel}
+                          onChange={(e) =>
+                            setProfile({ ...profile, tahsinLevel: e.target.value })
+                          }
+                          className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-medium text-slate-700">
+                          Modul Selesai
+                        </label>
+                        <input
+                          type="number"
+                          min={0}
+                          value={profile.tahsinCompletedModules}
+                          onChange={(e) =>
+                            setProfile({
+                              ...profile,
+                              tahsinCompletedModules: Math.max(0, Number(e.target.value) || 0),
+                            })
+                          }
+                          className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-medium text-slate-700">
+                          Total Modul
+                        </label>
+                        <input
+                          type="number"
+                          min={1}
+                          value={profile.tahsinTotalModules}
+                          onChange={(e) =>
+                            setProfile({
+                              ...profile,
+                              tahsinTotalModules: Math.max(1, Number(e.target.value) || 1),
+                            })
+                          }
+                          className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs"
+                        />
+                      </div>
+                      <div className="sm:col-span-4">
+                        <label className="block text-xs font-medium text-slate-700">
+                          Catatan Evaluasi Tajwid &amp; Makhraj
+                        </label>
+                        <textarea
+                          rows={2}
+                          value={profile.tahsinNote}
+                          onChange={(e) =>
+                            setProfile({ ...profile, tahsinNote: e.target.value })
+                          }
+                          placeholder="Catatan kelancaran bacaan, makharijul huruf, ghunnah, mad..."
+                          className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
+                        />
+                      </div>
+                    </div>
                   </div>
-                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-                    <div className="sm:col-span-3">
-                      <label className="block text-xs font-medium text-slate-700">
-                        Level / Tingkatan Tahsin
-                      </label>
-                  <input
-                    type="text"
-                    value={profile.tahsinLevel}
-                    onChange={(e) => setProfile({ ...profile, tahsinLevel: e.target.value })}
-                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-700">Modul Selesai</label>
-                  <input
-                    type="number"
-                    min={0}
-                    value={profile.tahsinCompletedModules}
-                    onChange={(e) =>
-                      setProfile({
-                        ...profile,
-                        tahsinCompletedModules: Math.max(0, Number(e.target.value) || 0),
-                      })
-                    }
-                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-xs"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-700">Total Modul</label>
-                  <input
-                    type="number"
-                    min={1}
-                    value={profile.tahsinTotalModules}
-                    onChange={(e) =>
-                      setProfile({
-                        ...profile,
-                        tahsinTotalModules: Math.max(1, Number(e.target.value) || 1),
-                      })
-                    }
-                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-xs"
-                  />
-                </div>
-                <div className="flex items-end">
-                  <div className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700">
-                    Progres:{' '}
-                    <span className="font-mono font-semibold text-teal-700">
-                      {Math.round(
-                        (profile.tahsinCompletedModules / Math.max(1, profile.tahsinTotalModules)) *
-                          100
-                      )}
-                      %
-                    </span>
+
+                  {/* Peta Capaian 30 Juz Interaktif */}
+                  <div className="rounded-lg border border-slate-200 bg-slate-50/50 p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <h4 className="text-xs font-semibold text-slate-800">
+                          Peta Capaian 30 Juz (Klik Juz untuk mengubah status)
+                        </h4>
+                        <p className="text-[11px] text-slate-500">
+                          Siklus klik: Belum → Berjalan → Selesai → Tasmi&apos;. Otomatis memperbarui jumlah Juz selesai &amp; persentase.
+                        </p>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => applySequentialJuz(profile.tahfidzJuzCompleted)}
+                          className="rounded border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:border-teal-600 hover:text-teal-700"
+                        >
+                          Sinkronkan dari Angka Juz ({profile.tahfidzJuzCompleted})
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => applySequentialJuz(0)}
+                          className="rounded border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-600 hover:border-rose-400 hover:text-rose-700"
+                        >
+                          Reset 30 Juz
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="mt-3 grid grid-cols-5 gap-2 sm:grid-cols-10">
+                      {profile.juzStatuses.map((item) => (
+                        <button
+                          key={item.juz}
+                          type="button"
+                          onClick={() => cycleJuzStatus(item.juz)}
+                          title={`Juz ${item.juz}: ${getJuzStatusLabel(item.status)} (klik untuk ubah)`}
+                          className={`flex flex-col items-center justify-center rounded-lg border px-1 py-2 transition ${getJuzEditorBtnClass(
+                            item.status
+                          )}`}
+                        >
+                          <span className="font-mono text-xs font-bold">{item.juz}</span>
+                          <span className="text-[9px] font-medium">
+                            {getJuzStatusLabel(item.status)}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
                   </div>
-                </div>
-                <div className="sm:col-span-3">
-                  <label className="block text-xs font-medium text-slate-700">
-                    Catatan Evaluasi Tajwid & Makhraj
-                  </label>
-                  <textarea
-                    rows={3}
-                    value={profile.tahsinNote}
-                    onChange={(e) => setProfile({ ...profile, tahsinNote: e.target.value })}
-                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
-                  />
-                  </div>
+
+                  {/* Riwayat Setoran Hafalan */}
+                  <div className="space-y-3 border-t border-slate-100 pt-4">
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <h4 className="text-xs font-semibold text-slate-800">
+                          Riwayat Setoran Hafalan &amp; Murajaah
+                        </h4>
+                        <p className="text-[11px] text-slate-500">
+                          Ditampilkan pada daftar setoran &amp; filter kategori laporan Tahfidz &amp; Tahsin Wali Santri.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={addSetoranRow}
+                        className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-medium text-slate-700 whitespace-nowrap shrink-0 hover:border-teal-600 hover:text-teal-700"
+                      >
+                        <Plus className="h-3 w-3" />
+                        <span>Tambah Setoran</span>
+                      </button>
+                    </div>
+
+                    <div className="space-y-2.5">
+                      {profile.setoranHistory.map((item, idx) => (
+                        <div
+                          key={item.id}
+                          className="grid grid-cols-1 gap-2 rounded-lg border border-slate-200 bg-slate-50/60 p-3 sm:grid-cols-12"
+                        >
+                          <input
+                            type="text"
+                            value={item.date}
+                            onChange={(e) =>
+                              setProfile({
+                                ...profile,
+                                setoranHistory: profile.setoranHistory.map((x, i) =>
+                                  i === idx ? { ...x, date: e.target.value } : x
+                                ),
+                              })
+                            }
+                            placeholder="Tanggal"
+                            className="rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs sm:col-span-2"
+                          />
+                          <select
+                            value={item.type}
+                            onChange={(e) =>
+                              setProfile({
+                                ...profile,
+                                setoranHistory: profile.setoranHistory.map((x, i) =>
+                                  i === idx
+                                    ? { ...x, type: e.target.value as TahfidzSetoranItem['type'] }
+                                    : x
+                                ),
+                              })
+                            }
+                            className="rounded border border-slate-300 bg-white px-2 py-1.5 text-xs sm:col-span-3"
+                          >
+                            <option value="Hafalan Baru">Hafalan Baru</option>
+                            <option value="Murajaah Wajib">Murajaah Wajib</option>
+                            <option value="Murajaah">Murajaah</option>
+                            <option value="Tasmi'">Tasmi&apos;</option>
+                          </select>
+                          <input
+                            type="text"
+                            value={item.surahRange}
+                            onChange={(e) =>
+                              setProfile({
+                                ...profile,
+                                setoranHistory: profile.setoranHistory.map((x, i) =>
+                                  i === idx ? { ...x, surahRange: e.target.value } : x
+                                ),
+                              })
+                            }
+                            placeholder="Surah & Ayat"
+                            className="rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs sm:col-span-3"
+                          />
+                          <input
+                            type="number"
+                            min={0}
+                            value={item.ayatCount}
+                            onChange={(e) =>
+                              setProfile({
+                                ...profile,
+                                setoranHistory: profile.setoranHistory.map((x, i) =>
+                                  i === idx
+                                    ? { ...x, ayatCount: Math.max(0, Number(e.target.value) || 0) }
+                                    : x
+                                ),
+                              })
+                            }
+                            placeholder="Ayat"
+                            className="rounded border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs sm:col-span-1"
+                          />
+                          <input
+                            type="text"
+                            value={item.score}
+                            onChange={(e) =>
+                              setProfile({
+                                ...profile,
+                                setoranHistory: profile.setoranHistory.map((x, i) =>
+                                  i === idx ? { ...x, score: e.target.value } : x
+                                ),
+                              })
+                            }
+                            placeholder="Nilai (Mumtaz)"
+                            className="rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs sm:col-span-2"
+                          />
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setProfile({
+                                ...profile,
+                                setoranHistory: profile.setoranHistory.filter((_, i) => i !== idx),
+                              })
+                            }
+                            aria-label="Hapus riwayat setoran"
+                            className="flex items-center justify-center rounded border border-slate-200 bg-white p-1.5 text-slate-400 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-600 sm:col-span-1"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                          <input
+                            type="text"
+                            value={item.note}
+                            onChange={(e) =>
+                              setProfile({
+                                ...profile,
+                                setoranHistory: profile.setoranHistory.map((x, i) =>
+                                  i === idx ? { ...x, note: e.target.value } : x
+                                ),
+                              })
+                            }
+                            placeholder="Catatan Musyrif"
+                            className="rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs sm:col-span-12"
+                          />
+                        </div>
+                      ))}
+                    </div>
                   </div>
                 </div>
 

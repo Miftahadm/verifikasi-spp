@@ -1,7 +1,7 @@
 import {
+  ArrowUpRight,
   Award,
   BarChart3,
-  BookOpen,
   Calendar,
   CheckCircle2,
   ChevronDown,
@@ -46,7 +46,9 @@ import {
 } from '../types/adm.ts';
 import { DEFAULT_PORTAL_MENU_VISIBILITY } from '../lib/cloudSync.ts';
 import { BoardingPassPreviewBox } from './BoardingPassPreviewBox.tsx';
+import { GlassyNavTabs } from './GlassyNavTabs.tsx';
 import { SantriReportsTab, type ReportSubTab } from './SantriReportsTab.tsx';
+import { WordRevealTitle } from './WordRevealTitle.tsx';
 
 export type DashboardMainView = 'beranda' | 'keuangan' | 'tanya' | 'laporan' | 'akun';
 
@@ -227,6 +229,15 @@ export function SantriDashboardSection({
     (portalProfile.pesantrenAttendanceDone / Math.max(1, portalProfile.pesantrenAttendanceTotal)) *
       100
   );
+  const sppProgressPct = student.isBeasiswa
+    ? 100
+    : Math.min(100, Math.round((student.paidTargetMonths / Math.max(1, SPP_TARGET_MONTHS.length)) * 100));
+  const tahsinPct = Math.min(
+    100,
+    Math.round(
+      (portalProfile.tahsinCompletedModules / Math.max(1, portalProfile.tahsinTotalModules)) * 100
+    )
+  );
 
   function jumpToReport(subTab: ReportSubTab) {
     setReportSubTab(subTab);
@@ -282,17 +293,10 @@ export function SantriDashboardSection({
     },
     {
       key: 'tahfidz',
-      id: 'qm-tahfidz',
-      label: 'Tahfidz',
+      id: 'qm-tahfidz-tahsin',
+      label: 'Tahfidz & Tahsin',
       icon: Sparkles,
       onClick: () => jumpToReport('tahfidz'),
-    },
-    {
-      key: 'tahsin',
-      id: 'qm-tahsin',
-      label: 'Tahsin',
-      icon: BookOpen,
-      onClick: () => jumpToReport('tahsin'),
     },
     {
       key: 'keuangan',
@@ -345,7 +349,11 @@ export function SantriDashboardSection({
     },
   ];
 
-  const quickMenus = allQuickMenus.filter((menu) => menuVisibility[menu.key] !== false);
+  const quickMenus = allQuickMenus.filter((menu) =>
+    menu.key === 'tahfidz'
+      ? menuVisibility.tahfidz !== false || menuVisibility.tahsin !== false
+      : menuVisibility[menu.key] !== false
+  );
 
   const hasAnyReportMenu =
     menuVisibility.pembelajaran ||
@@ -374,7 +382,7 @@ export function SantriDashboardSection({
     : 'beranda';
 
   return (
-    <section className="animate-fade-up space-y-5 pb-20 md:pb-6">
+    <section className="animate-fade-up space-y-5 pb-24 md:pb-6">
       {/* Top Greeting Bar + Hamburger + Card Mode + Period Switcher */}
       <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs sm:p-5 dark:border-slate-800 dark:bg-slate-900">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -452,134 +460,213 @@ export function SantriDashboardSection({
           </div>
         </div>
 
-        {/* Desktop Sub-Navigation Tabs */}
+        {/* Desktop Sub-Navigation — Glassy Navigation Tabs V5 */}
         <nav
           aria-label="Navigasi Dashboard Santri"
-          className="mt-4 hidden gap-1.5 border-t border-slate-100 pt-3 md:flex dark:border-slate-800"
+          className="mt-4 hidden border-t border-slate-100 pt-3 md:flex dark:border-slate-800"
         >
-          {mainNavItems.map((item) => {
-            const Icon = item.icon;
-            const active = resolvedMainView === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setMainView(item.id)}
-                className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold whitespace-nowrap shrink-0 transition ${
-                  active
-                    ? 'bg-teal-700 text-white'
-                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white'
-                }`}
-              >
-                <Icon className="h-3.5 w-3.5" />
-                <span>{item.label}</span>
-              </button>
-            );
-          })}
+          <GlassyNavTabs<DashboardMainView>
+            ariaLabel="Tab Navigasi Dashboard Santri"
+            activeId={resolvedMainView}
+            onChange={setMainView}
+            items={mainNavItems}
+          />
         </nav>
       </div>
 
       {/* VIEW 1: BERANDA */}
       {resolvedMainView === 'beranda' && (
         <div className="space-y-5">
-          {/* Hero Identitas / Saldo Card */}
-          <div className="overflow-hidden rounded-2xl border border-teal-800/30 bg-gradient-to-br from-teal-800 via-teal-700 to-emerald-800 p-5 text-white shadow-sm sm:p-6">
-            {cardMode === 'identitas' ? (
-              <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-                <div className="flex items-center gap-4">
-                  <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-white/25 bg-white/15 font-display text-lg font-bold">
-                    {student.linkFoto && !photoError ? (
-                      <img
-                        src={student.linkFoto}
-                        alt={student.nama}
-                        referrerPolicy="no-referrer"
-                        onError={() => setPhotoError(true)}
-                        className="h-full w-full object-cover"
-                      />
-                    ) : (
-                      <span>{getInitials(student.nama)}</span>
-                    )}
+          {/* Dashboard V35 Bento Hero Row: Primary Card + Companion KPI Stack */}
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-12 lg:gap-5">
+            {/* Hero Identitas / Saldo Card */}
+            <div className="dash-v35-card relative flex flex-col justify-between overflow-hidden rounded-2xl border border-teal-800/30 bg-gradient-to-br from-teal-900 via-teal-700 to-emerald-700 p-5 text-white shadow-sm sm:p-6 lg:col-span-8">
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute -top-20 -right-16 h-56 w-56 rounded-full bg-emerald-300/15 blur-2xl"
+              />
+              {cardMode === 'identitas' ? (
+                <div className="relative z-10 flex h-full flex-col justify-between gap-5">
+                  <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+                    <div className="flex items-center gap-4">
+                      <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-white/30 bg-white/15 font-display text-lg font-bold shadow-xs transition-transform duration-300 hover:scale-105 sm:h-18 sm:w-18">
+                        {student.linkFoto && !photoError ? (
+                          <img
+                            src={student.linkFoto}
+                            alt={student.nama}
+                            referrerPolicy="no-referrer"
+                            onError={() => setPhotoError(true)}
+                            className="h-full w-full object-cover"
+                          />
+                        ) : (
+                          <span>{getInitials(student.nama)}</span>
+                        )}
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-[11px] font-medium text-teal-100">
+                          {student.kelas || 'Kelas -'} · BSI {student.bsi}
+                        </p>
+                        <h3 className="mt-0.5 text-lg font-bold tracking-tight sm:text-2xl">
+                          {student.nama}
+                        </h3>
+                        <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-teal-50/90">
+                          <span>Program: {student.kodeStatus || student.sppNominal || 'Reguler'}</span>
+                          <span aria-hidden="true">·</span>
+                          <span>
+                            HER:{' '}
+                            {student.herNaikKelas && student.herNaikKelas.trim() !== ''
+                              ? student.herNaikKelas
+                              : '-'}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="rounded-xl border border-white/20 bg-black/20 px-4 py-3 text-left backdrop-blur-xs sm:text-right">
+                      <p className="text-[11px] text-teal-100">Status SPP (Jan–Jun)</p>
+                      <p className="mt-0.5 font-mono text-sm font-bold tabular-nums">
+                        {student.isBeasiswa
+                          ? `Program Khusus (${student.kodeStatus || student.sppNominal})`
+                          : student.paidTargetMonths === SPP_TARGET_MONTHS.length
+                            ? 'Lunas Jan–Jun (6/6)'
+                            : `Terbayar ${student.paidTargetMonths}/6 Bulan`}
+                      </p>
+                      <p className="mt-0.5 text-[11px] text-emerald-200">
+                        {nunggakDisplay.label}: {nunggakDisplay.value}
+                      </p>
+                    </div>
                   </div>
-                  <div className="min-w-0">
-                    <p className="text-[11px] font-medium text-teal-100">
-                      {student.kelas || 'Kelas -'} · BSI {student.bsi}
-                    </p>
-                    <h3 className="mt-0.5 text-lg font-bold tracking-tight sm:text-xl">
-                      {student.nama}
-                    </h3>
-                    <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-teal-50/90">
-                      <span>Program: {student.kodeStatus || student.sppNominal || 'Reguler'}</span>
-                      <span aria-hidden="true">·</span>
-                      <span>
-                        HER NAIK KELAS:{' '}
-                        {student.herNaikKelas && student.herNaikKelas.trim() !== ''
-                          ? student.herNaikKelas
-                          : '-'}
-                      </span>
+
+                  {/* Animated SPP Completion Progress Strip */}
+                  <div className="space-y-1.5 border-t border-white/15 pt-3.5">
+                    <div className="flex items-center justify-between text-[11px] font-medium text-teal-50">
+                      <span>Progres Pelunasan Semester Genap (Jan–Jun)</span>
+                      <span className="font-mono font-bold tabular-nums">{sppProgressPct}%</span>
+                    </div>
+                    <div className="h-2 overflow-hidden rounded-full bg-white/20">
+                      <div
+                        className="h-full rounded-full bg-gradient-to-r from-emerald-200 to-white transition-all duration-500 ease-out"
+                        style={{ width: `${sppProgressPct}%` }}
+                      />
                     </div>
                   </div>
                 </div>
+              ) : (
+                <div className="relative z-10 flex h-full flex-col justify-between gap-4 sm:flex-row sm:items-center">
+                  <div>
+                    <p className="text-xs font-medium text-teal-100">
+                      SiCashless ·{' '}
+                      <span className="font-mono">
+                        {student.siCashless && student.siCashless.trim() !== '-'
+                          ? student.siCashless
+                          : '-'}
+                      </span>
+                    </p>
+                    <p className="mt-1.5 font-mono text-2xl font-bold tabular-nums sm:text-3xl">
+                      {student.saldoCashless && student.saldoCashless.trim() !== '-'
+                        ? student.saldoCashless
+                        : 'Belum tersedia'}
+                    </p>
+                    <p className="mt-1 text-xs text-teal-100/90">
+                      Saldo Cashless · {student.nama}
+                    </p>
+                  </div>
+                  {(menuVisibility.keuangan || menuVisibility.boarding) && (
+                    <button
+                      type="button"
+                      onClick={() => setMainView('keuangan')}
+                      className="dash-v35-tile inline-flex items-center gap-1.5 self-start rounded-xl bg-white px-4 py-2.5 text-xs font-semibold text-teal-800 whitespace-nowrap shrink-0 hover:bg-teal-50 sm:self-center"
+                    >
+                      <CreditCard className="h-3.5 w-3.5" />
+                      <span>Lihat Keuangan & SPP</span>
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
 
-                <div className="rounded-xl border border-white/15 bg-black/15 px-4 py-3 text-left sm:text-right">
-                  <p className="text-[11px] text-teal-100">Status SPP (Jan–Jun)</p>
-                  <p className="mt-0.5 font-mono text-sm font-bold tabular-nums">
-                    {student.isBeasiswa
-                      ? `Program Khusus (${student.kodeStatus || student.sppNominal})`
-                      : student.paidTargetMonths === SPP_TARGET_MONTHS.length
-                        ? 'Lunas Jan–Jun (6/6)'
-                        : `Terbayar ${student.paidTargetMonths}/6 Bulan`}
+            {/* Companion KPI Bento Stack */}
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:col-span-4 lg:grid-cols-1">
+              <button
+                type="button"
+                onClick={() => jumpToReport('pembelajaran')}
+                className="dash-v35-card group flex items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 text-left dark:border-slate-800 dark:bg-slate-900"
+              >
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                    <span>Kehadiran Sekolah</span>
+                    <ArrowUpRight className="h-3.5 w-3.5 text-teal-600 opacity-0 transition-all duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:opacity-100 dark:text-teal-400" />
+                  </div>
+                  <p className="mt-1 font-mono text-2xl font-bold tabular-nums text-slate-900 dark:text-slate-100">
+                    {schoolPct}%
                   </p>
-                  <p className="mt-0.5 text-[11px] text-emerald-200">
-                    HER NAIK KELAS: {student.herNaikKelas && student.herNaikKelas.trim() !== '' ? student.herNaikKelas : '-'}
-                  </p>
-                </div>
-              </div>
-            ) : (
-              <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-                <div>
-                  <p className="text-xs font-medium text-teal-100">
-                    SiCashless ·{' '}
-                    <span className="font-mono">
-                      {student.siCashless && student.siCashless.trim() !== '-'
-                        ? student.siCashless
-                        : '-'}
-                    </span>
-                  </p>
-                  <p className="mt-1.5 font-mono text-2xl font-bold tabular-nums sm:text-3xl">
-                    {student.saldoCashless && student.saldoCashless.trim() !== '-'
-                      ? student.saldoCashless
-                      : 'Belum tersedia'}
-                  </p>
-                  <p className="mt-1 text-xs text-teal-100/90">
-                    Saldo Cashless · {student.nama}
+                  <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                    {portalProfile.schoolAttendanceDone}/{portalProfile.schoolAttendanceTotal} sesi · Pesantren {pesantrenPct}%
                   </p>
                 </div>
-                {(menuVisibility.keuangan || menuVisibility.boarding) && (
-                  <button
-                    type="button"
-                    onClick={() => setMainView('keuangan')}
-                    className="inline-flex items-center gap-1.5 self-start rounded-xl bg-white px-4 py-2 text-xs font-semibold text-teal-800 whitespace-nowrap shrink-0 transition hover:bg-teal-50 sm:self-center"
-                  >
-                    <CreditCard className="h-3.5 w-3.5" />
-                    <span>Lihat Keuangan & SPP</span>
-                  </button>
-                )}
-              </div>
-            )}
+                <div
+                  className="flex h-13 w-13 shrink-0 items-center justify-center rounded-full text-xs font-bold tabular-nums text-teal-800 dark:text-teal-200"
+                  style={{
+                    background: `conic-gradient(#0f766e ${schoolPct * 3.6}deg, rgba(148,163,184,0.22) 0deg)`,
+                  }}
+                >
+                  <span className="flex h-9 w-9 items-center justify-center rounded-full bg-white text-[11px] dark:bg-slate-900">
+                    {schoolPct}%
+                  </span>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => jumpToReport('tahfidz')}
+                className="dash-v35-card group flex flex-col justify-between gap-2.5 rounded-2xl border border-slate-200 bg-white p-4 text-left dark:border-slate-800 dark:bg-slate-900"
+              >
+                <div className="flex w-full items-start justify-between gap-2">
+                  <div>
+                    <div className="flex items-center gap-1 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                      <span>Tahfidz &amp; Tahsin</span>
+                      <ArrowUpRight className="h-3.5 w-3.5 text-emerald-600 opacity-0 transition-all duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:opacity-100 dark:text-emerald-400" />
+                    </div>
+                    <p className="mt-1 font-mono text-xl font-bold tabular-nums text-slate-900 dark:text-slate-100">
+                      {portalProfile.tahfidzJuzCompleted} Juz · {portalProfile.tahfidzPercent}%
+                    </p>
+                  </div>
+                  <span className="font-mono text-xs font-semibold tabular-nums text-emerald-700 dark:text-emerald-400">
+                    Tahsin {tahsinPct}%
+                  </span>
+                </div>
+                <div className="grid w-full grid-cols-2 gap-2">
+                  <div className="h-1.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                    <div
+                      className="h-full rounded-full bg-teal-600 transition-all duration-500"
+                      style={{ width: `${Math.min(100, Math.max(0, portalProfile.tahfidzPercent))}%` }}
+                    />
+                  </div>
+                  <div className="h-1.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                    <div
+                      className="h-full rounded-full bg-emerald-500 transition-all duration-500"
+                      style={{ width: `${tahsinPct}%` }}
+                    />
+                  </div>
+                </div>
+              </button>
+            </div>
           </div>
 
           {/* Semua Menu Quick Tiles */}
           {quickMenus.length > 0 && (
             <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 dark:border-slate-800 dark:bg-slate-900">
               <div className="flex items-center justify-between">
-                <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                  Semua Menu
-                </h3>
+                <WordRevealTitle
+                  as="h3"
+                  text="Semua Menu"
+                  className="text-sm font-semibold text-slate-900 dark:text-slate-100"
+                />
                 <span className="text-[11px] text-slate-500 dark:text-slate-400">
                   Akses Cepat Portal Santri
                 </span>
               </div>
-              <div className="mt-3.5 grid grid-cols-4 gap-2.5 sm:grid-cols-5">
+              <div className="mt-3.5 grid grid-cols-3 gap-2.5 sm:grid-cols-4 lg:grid-cols-5">
                 {quickMenus.map((menu) => {
                   const Icon = menu.icon;
                   return (
@@ -587,9 +674,9 @@ export function SantriDashboardSection({
                       key={menu.id}
                       type="button"
                       onClick={menu.onClick}
-                      className="flex flex-col items-center gap-1.5 rounded-xl border border-slate-100 bg-slate-50/70 px-2 py-3 text-center transition hover:border-teal-600/40 hover:bg-teal-50/50 dark:border-slate-800 dark:bg-slate-800/50 dark:hover:border-teal-500/40 dark:hover:bg-teal-950/30"
+                      className="dash-v35-tile flex min-h-[82px] flex-col items-center justify-center gap-2 rounded-xl border border-slate-100 bg-slate-50/75 px-2.5 py-3 text-center hover:border-teal-600/45 hover:bg-teal-50/60 dark:border-slate-800 dark:bg-slate-800/50 dark:hover:border-teal-500/50 dark:hover:bg-teal-950/35"
                     >
-                      <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-white text-teal-700 shadow-xs dark:bg-slate-900 dark:text-teal-400">
+                      <span className="dash-v35-icon flex h-9 w-9 items-center justify-center rounded-xl bg-white text-teal-700 shadow-xs dark:bg-slate-900 dark:text-teal-400">
                         <Icon className="h-4 w-4" />
                       </span>
                       <span className="text-[11px] font-medium leading-tight text-slate-700 dark:text-slate-200">
@@ -609,9 +696,11 @@ export function SantriDashboardSection({
                 <Quote className="h-4 w-4" />
               </div>
               <div>
-                <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                  {portalContent.welcomeHeadline}
-                </h3>
+                <WordRevealTitle
+                  as="h3"
+                  text={portalContent.welcomeHeadline}
+                  className="text-sm font-semibold text-slate-900 dark:text-slate-100"
+                />
                 <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
                   {portalContent.welcomeSubtext}
                 </p>
@@ -688,10 +777,10 @@ export function SantriDashboardSection({
                     return (
                       <div
                         key={month}
-                        className={`rounded-xl border p-3.5 ${
+                        className={`dash-v35-tile rounded-xl border p-3.5 ${
                           settled
-                            ? 'border-emerald-200 bg-emerald-50/50 dark:border-emerald-900/70 dark:bg-emerald-950/30'
-                            : 'border-slate-200 bg-slate-50/70 dark:border-slate-800 dark:bg-slate-800/50'
+                            ? 'border-emerald-200 bg-emerald-50/50 hover:border-emerald-400 dark:border-emerald-900/70 dark:bg-emerald-950/30'
+                            : 'border-slate-200 bg-slate-50/70 hover:border-slate-400 dark:border-slate-800 dark:bg-slate-800/50'
                         }`}
                       >
                         <div className="flex items-center justify-between">
@@ -726,10 +815,10 @@ export function SantriDashboardSection({
                     return (
                       <div
                         key={month}
-                        className={`rounded-xl border p-3.5 ${
+                        className={`dash-v35-tile rounded-xl border p-3.5 ${
                           settled
-                            ? 'border-emerald-200 bg-emerald-50/50 dark:border-emerald-900/70 dark:bg-emerald-950/30'
-                            : 'border-slate-200 bg-slate-50/70 dark:border-slate-800 dark:bg-slate-800/50'
+                            ? 'border-emerald-200 bg-emerald-50/50 hover:border-emerald-400 dark:border-emerald-900/70 dark:bg-emerald-950/30'
+                            : 'border-slate-200 bg-slate-50/70 hover:border-slate-400 dark:border-slate-800 dark:bg-slate-800/50'
                         }`}
                       >
                         <div className="text-xs font-semibold text-slate-700 dark:text-slate-200">
@@ -813,7 +902,7 @@ export function SantriDashboardSection({
 
           {/* Kehadiran Ring + 6-Month Trend & Capaian Qur'an Summary */}
           <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-            <div className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+            <div className="dash-v35-card rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
               <div className="flex items-center justify-between">
                 <div>
                   <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
@@ -826,9 +915,10 @@ export function SantriDashboardSection({
                 <button
                   type="button"
                   onClick={() => jumpToReport('pembelajaran')}
-                  className="text-xs font-semibold text-teal-700 hover:underline dark:text-teal-400"
+                  className="inline-flex items-center gap-0.5 text-xs font-semibold text-teal-700 transition hover:translate-x-0.5 hover:underline dark:text-teal-400"
                 >
-                  Detail
+                  <span>Detail</span>
+                  <ArrowUpRight className="h-3.5 w-3.5" />
                 </button>
               </div>
 
@@ -846,13 +936,16 @@ export function SantriDashboardSection({
 
                 <div className="flex flex-1 items-end justify-between gap-2 pt-2">
                   {portalProfile.monthlyAttendanceTrend.map((bar) => (
-                    <div key={bar.month} className="flex flex-1 flex-col items-center gap-1">
+                    <div
+                      key={bar.month}
+                      className="dash-v35-bar-col flex flex-1 flex-col items-center gap-1"
+                    >
                       <span className="font-mono text-[10px] text-slate-500 tabular-nums dark:text-slate-400">
                         {bar.percent}%
                       </span>
-                      <div className="flex h-14 w-full items-end rounded-sm bg-slate-100 dark:bg-slate-800">
+                      <div className="flex h-16 w-full items-end overflow-hidden rounded-md bg-slate-100 dark:bg-slate-800">
                         <div
-                          className="w-full rounded-sm bg-teal-600 transition-all"
+                          className="dash-v35-bar w-full rounded-md bg-gradient-to-t from-teal-700 to-emerald-500"
                           style={{
                             height: `${bar.percent > 0 ? Math.min(100, Math.max(8, bar.percent)) : 0}%`,
                           }}
@@ -867,7 +960,7 @@ export function SantriDashboardSection({
               </div>
             </div>
 
-            <div className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+            <div className="dash-v35-card rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
               <div className="flex items-center justify-between">
                 <div>
                   <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
@@ -883,7 +976,7 @@ export function SantriDashboardSection({
                   onClick={() => jumpToReport('tahfidz')}
                   className="text-xs font-semibold text-teal-700 hover:underline dark:text-teal-400"
                 >
-                  Peta 30 Juz
+                  Lihat Tahfidz &amp; Tahsin
                 </button>
               </div>
 
@@ -913,7 +1006,7 @@ export function SantriDashboardSection({
 
           {/* Pengumuman & Berita Pesantren */}
           <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-            <div className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+            <div className="dash-v35-card rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
               <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
                 Pengumuman Pesantren
               </h3>
@@ -928,28 +1021,31 @@ export function SantriDashboardSection({
                       key={ann.id}
                       type="button"
                       onClick={() => setActiveAnnouncement(ann)}
-                      className="block w-full py-3 text-left transition hover:opacity-80"
+                      className="dash-v35-row group flex w-full items-center justify-between gap-3 rounded-lg px-2 py-3 text-left hover:bg-slate-50/80 dark:hover:bg-slate-800/40"
                     >
-                      <div className="flex items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
-                        <span className="font-semibold text-teal-700 dark:text-teal-400">
-                          {ann.category}
-                        </span>
-                        <span aria-hidden="true">·</span>
-                        <span>{ann.date}</span>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+                          <span className="font-semibold text-teal-700 dark:text-teal-400">
+                            {ann.category}
+                          </span>
+                          <span aria-hidden="true">·</span>
+                          <span>{ann.date}</span>
+                        </div>
+                        <p className="mt-0.5 text-sm font-semibold text-slate-900 dark:text-slate-100">
+                          {ann.title}
+                        </p>
+                        <p className="mt-0.5 line-clamp-2 text-xs text-slate-600 dark:text-slate-400">
+                          {ann.body}
+                        </p>
                       </div>
-                      <p className="mt-0.5 text-sm font-semibold text-slate-900 dark:text-slate-100">
-                        {ann.title}
-                      </p>
-                      <p className="mt-0.5 line-clamp-2 text-xs text-slate-600 dark:text-slate-400">
-                        {ann.body}
-                      </p>
+                      <ChevronRight className="h-4 w-4 shrink-0 text-slate-300 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:text-teal-600 dark:text-slate-600 dark:group-hover:text-teal-400" />
                     </button>
                   ))
                 )}
               </div>
             </div>
 
-            <div className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+            <div className="dash-v35-card rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
               <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
                 Berita & Kabar Pesantren
               </h3>
@@ -964,26 +1060,29 @@ export function SantriDashboardSection({
                       key={item.id}
                       type="button"
                       onClick={() => setActiveNews(item)}
-                      className="flex w-full items-start gap-3 py-3 text-left transition hover:opacity-80"
+                      className="dash-v35-row group flex w-full items-start justify-between gap-3 rounded-lg px-2 py-3 text-left hover:bg-slate-50/80 dark:hover:bg-slate-800/40"
                     >
-                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-teal-700 dark:bg-slate-800 dark:text-teal-400">
-                        <Newspaper className="h-4 w-4" />
-                      </div>
-                      <div>
-                        <div className="flex items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
-                          <span className="font-semibold text-teal-700 dark:text-teal-400">
-                            {item.tag}
-                          </span>
-                          <span aria-hidden="true">·</span>
-                          <span>{item.date}</span>
+                      <div className="flex min-w-0 items-start gap-3">
+                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-teal-700 transition-transform duration-200 group-hover:scale-105 dark:bg-slate-800 dark:text-teal-400">
+                          <Newspaper className="h-4 w-4" />
                         </div>
-                        <p className="mt-0.5 text-sm font-semibold text-slate-900 dark:text-slate-100">
-                          {item.title}
-                        </p>
-                        <p className="mt-0.5 line-clamp-2 text-xs text-slate-600 dark:text-slate-400">
-                          {item.summary}
-                        </p>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+                            <span className="font-semibold text-teal-700 dark:text-teal-400">
+                              {item.tag}
+                            </span>
+                            <span aria-hidden="true">·</span>
+                            <span>{item.date}</span>
+                          </div>
+                          <p className="mt-0.5 text-sm font-semibold text-slate-900 dark:text-slate-100">
+                            {item.title}
+                          </p>
+                          <p className="mt-0.5 line-clamp-2 text-xs text-slate-600 dark:text-slate-400">
+                            {item.summary}
+                          </p>
+                        </div>
                       </div>
+                      <ChevronRight className="mt-2 h-4 w-4 shrink-0 text-slate-300 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:text-teal-600 dark:text-slate-600 dark:group-hover:text-teal-400" />
                     </button>
                   ))
                 )}
@@ -1071,10 +1170,10 @@ export function SantriDashboardSection({
                   return (
                     <div
                       key={month}
-                      className={`rounded-xl border p-3.5 ${
+                      className={`dash-v35-tile rounded-xl border p-3.5 ${
                         settled
-                          ? 'border-emerald-200 bg-emerald-50/50 dark:border-emerald-900/70 dark:bg-emerald-950/30'
-                          : 'border-slate-200 bg-slate-50/70 dark:border-slate-800 dark:bg-slate-800/50'
+                          ? 'border-emerald-200 bg-emerald-50/50 hover:border-emerald-400 dark:border-emerald-900/70 dark:bg-emerald-950/30'
+                          : 'border-slate-200 bg-slate-50/70 hover:border-slate-400 dark:border-slate-800 dark:bg-slate-800/50'
                       }`}
                     >
                       <div className="flex items-center justify-between">
@@ -1312,10 +1411,10 @@ export function SantriDashboardSection({
                     key={opt.id}
                     type="button"
                     onClick={() => onThemeModeChange(opt.id)}
-                    className={`flex flex-col items-center gap-2 rounded-xl border px-3 py-4 text-xs font-semibold transition ${
+                    className={`dash-v35-tile flex flex-col items-center gap-2 rounded-xl border px-3 py-4 text-xs font-semibold ${
                       active
                         ? 'border-teal-700 bg-teal-50 text-teal-800 dark:border-teal-500 dark:bg-teal-950/50 dark:text-teal-300'
-                        : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
+                        : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-teal-400 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
                     }`}
                   >
                     <Icon className="h-5 w-5" />
@@ -1377,24 +1476,14 @@ export function SantriDashboardSection({
                   <span>Pembelajaran Sekolah & Pesantren</span>
                 </button>
               )}
-              {menuVisibility.tahfidz && (
+              {(menuVisibility.tahfidz || menuVisibility.tahsin) && (
                 <button
                   type="button"
                   onClick={() => jumpToReport('tahfidz')}
                   className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
                 >
                   <Sparkles className="h-4 w-4 text-teal-700 dark:text-teal-400" />
-                  <span>Tahfidz & Peta 30 Juz</span>
-                </button>
-              )}
-              {menuVisibility.tahsin && (
-                <button
-                  type="button"
-                  onClick={() => jumpToReport('tahsin')}
-                  className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
-                >
-                  <BookOpen className="h-4 w-4 text-teal-700 dark:text-teal-400" />
-                  <span>Tahsin Al-Qur&apos;an</span>
+                  <span>Tahfidz &amp; Tahsin (30 Juz)</span>
                 </button>
               )}
               {menuVisibility.prestasi && (
@@ -1528,13 +1617,13 @@ export function SantriDashboardSection({
         </div>
       )}
 
-      {/* MOBILE BOTTOM NAVIGATION BAR */}
+      {/* MOBILE BOTTOM NAVIGATION DOCK — Glassy Navigation Tabs V5 */}
       <nav
         aria-label="Navigasi Bawah Mobile"
-        className="fixed right-0 bottom-0 left-0 z-40 border-t border-slate-200 bg-white/95 backdrop-blur-xs md:hidden dark:border-slate-800 dark:bg-slate-900/95"
+        className="glassy-dock-v5 fixed right-3 bottom-3 left-3 z-40 mx-auto max-w-md rounded-2xl p-1.5 md:hidden"
       >
         <div
-          className="mx-auto grid h-16 max-w-md"
+          className="grid gap-1"
           style={{ gridTemplateColumns: `repeat(${mainNavItems.length}, minmax(0, 1fr))` }}
         >
           {mainNavItems.map((item) => {
@@ -1545,9 +1634,9 @@ export function SantriDashboardSection({
                 key={item.id}
                 type="button"
                 onClick={() => setMainView(item.id)}
-                className={`flex flex-col items-center justify-center gap-1 text-[10px] font-semibold transition ${
+                className={`flex flex-col items-center justify-center gap-0.5 rounded-xl py-2 text-[10px] font-semibold transition-all duration-200 ${
                   active
-                    ? 'text-teal-700 dark:text-teal-400'
+                    ? 'bg-teal-500/15 text-teal-800 shadow-[inset_0_1px_0_rgba(255,255,255,0.7)] dark:bg-teal-400/20 dark:text-teal-200'
                     : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
                 }`}
               >

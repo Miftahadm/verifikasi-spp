@@ -1,6 +1,7 @@
 import { BellRing, CalendarClock, ExternalLink, FileText, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import type { AgendaCountdownConfig } from '../types/adm.ts';
+import { WordRevealTitle } from './WordRevealTitle.tsx';
 
 interface AgendaCountdownCardProps {
   countdown: AgendaCountdownConfig;
@@ -523,13 +524,13 @@ export function AgendaCountdownCard({ countdown, compact = false }: AgendaCountd
                   {schedule.dateLabel}
                 </span>
               </div>
-              <h2
+              <WordRevealTitle
+                as="h2"
+                text={title}
                 className={`mt-0.5 font-semibold tracking-tight text-slate-900 dark:text-slate-100 ${
                   compact ? 'text-sm' : 'text-base'
                 }`}
-              >
-                {title}
-              </h2>
+              />
             </div>
           </div>
 

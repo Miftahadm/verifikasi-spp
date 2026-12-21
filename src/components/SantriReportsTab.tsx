@@ -16,11 +16,11 @@ import type {
   SantriPortalProfile,
   TahfidzSetoranItem,
 } from '../types/adm.ts';
+import { GlassyNavTabs } from './GlassyNavTabs.tsx';
 
 export type ReportSubTab =
   | 'pembelajaran'
   | 'tahfidz'
-  | 'tahsin'
   | 'prestasi'
   | 'agenda'
   | 'perizinan';
@@ -79,43 +79,60 @@ export function SantriReportsTab({
       ? portalProfile.setoranHistory
       : portalProfile.setoranHistory.filter((item) => item.type === setoranFilter);
 
-  const allSubTabs: Array<{ id: ReportSubTab; label: string }> = [
-    { id: 'pembelajaran', label: 'Pembelajaran' },
-    { id: 'tahfidz', label: 'Tahfidz' },
-    { id: 'tahsin', label: 'Tahsin' },
-    { id: 'prestasi', label: 'Buku Konseling, Adab & Prestasi' },
-    { id: 'agenda', label: 'Agenda' },
-    { id: 'perizinan', label: 'Perizinan & Kesehatan' },
+  const allSubTabs: Array<{ id: ReportSubTab; label: string; visible: boolean }> = [
+    {
+      id: 'pembelajaran',
+      label: 'Pembelajaran',
+      visible: !menuVisibility || menuVisibility.pembelajaran !== false,
+    },
+    {
+      id: 'tahfidz',
+      label: 'Tahfidz & Tahsin',
+      visible:
+        !menuVisibility ||
+        menuVisibility.tahfidz !== false ||
+        menuVisibility.tahsin !== false,
+    },
+    {
+      id: 'prestasi',
+      label: 'Buku Konseling, Adab & Prestasi',
+      visible: !menuVisibility || menuVisibility.prestasi !== false,
+    },
+    {
+      id: 'agenda',
+      label: 'Agenda',
+      visible: !menuVisibility || menuVisibility.agenda !== false,
+    },
+    {
+      id: 'perizinan',
+      label: 'Perizinan & Kesehatan',
+      visible: !menuVisibility || menuVisibility.perizinan !== false,
+    },
   ];
 
-  const subTabs = allSubTabs.filter(
-    (tab) => !menuVisibility || menuVisibility[tab.id] !== false
-  );
+  const subTabs = allSubTabs.filter((tab) => tab.visible);
   const resolvedSubTab = subTabs.some((tab) => tab.id === activeSubTab)
     ? activeSubTab
     : (subTabs[0]?.id ?? activeSubTab);
 
+  const tahsinPct = Math.min(
+    100,
+    Math.round(
+      (portalProfile.tahsinCompletedModules / Math.max(1, portalProfile.tahsinTotalModules)) * 100
+    )
+  );
+
   return (
     <div className="space-y-5">
-      {/* Horizontal Sub-Tab Bar */}
-      <div className="flex gap-1.5 overflow-x-auto border-b border-slate-200 pb-3 dark:border-slate-800">
-        {subTabs.map((tab) => {
-          const active = resolvedSubTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => onSubTabChange(tab.id)}
-              className={`rounded-lg px-3 py-1.5 text-xs font-semibold whitespace-nowrap shrink-0 transition ${
-                active
-                  ? 'bg-teal-700 text-white'
-                  : 'border border-slate-200 bg-white text-slate-600 hover:border-teal-600 hover:text-teal-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-teal-500 dark:hover:text-teal-300'
-              }`}
-            >
-              {tab.label}
-            </button>
-          );
-        })}
+      {/* Horizontal Sub-Tab Bar — Glassy Navigation Tabs V5 */}
+      <div className="overflow-x-auto pb-1">
+        <GlassyNavTabs<ReportSubTab>
+          size="sm"
+          ariaLabel="Sub-Menu Laporan Santri"
+          activeId={resolvedSubTab}
+          onChange={onSubTabChange}
+          items={subTabs.map((tab) => ({ id: tab.id, label: tab.label }))}
+        />
       </div>
 
       {/* 1. PEMBELAJARAN & KEHADIRAN */}
@@ -169,7 +186,7 @@ export function SantriReportsTab({
             </div>
           </div>
 
-          <div className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+          <div className="dash-v35-card rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
@@ -234,29 +251,29 @@ export function SantriReportsTab({
         </div>
       )}
 
-      {/* 2. TAHFIDZ + PETA 30 JUZ + RIWAYAT SETORAN */}
+      {/* 2. TAHFIDZ & TAHSIN TERPADU */}
       {resolvedSubTab === 'tahfidz' && (
         <div className="space-y-5">
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <div className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
-              <p className="text-xs text-slate-500 dark:text-slate-400">Capaian Target</p>
+            <div className="dash-v35-tile rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+              <p className="text-xs text-slate-500 dark:text-slate-400">Capaian Tahfidz</p>
               <p className="mt-1 font-mono text-xl font-bold tabular-nums text-teal-700 dark:text-teal-400">
                 {portalProfile.tahfidzPercent}%
               </p>
             </div>
-            <div className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+            <div className="dash-v35-tile rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
               <p className="text-xs text-slate-500 dark:text-slate-400">Juz Selesai</p>
               <p className="mt-1 font-mono text-xl font-bold tabular-nums text-slate-900 dark:text-slate-100">
                 {portalProfile.tahfidzJuzCompleted} Juz
               </p>
             </div>
-            <div className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+            <div className="dash-v35-tile rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
               <p className="text-xs text-slate-500 dark:text-slate-400">Total Ayat Terhafal</p>
               <p className="mt-1 font-mono text-xl font-bold tabular-nums text-slate-900 dark:text-slate-100">
                 {portalProfile.tahfidzTotalAyat}
               </p>
             </div>
-            <div className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+            <div className="dash-v35-tile rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
               <p className="text-xs text-slate-500 dark:text-slate-400">Setoran Terakhir</p>
               <p className="mt-1 truncate text-xs font-semibold text-slate-900 dark:text-slate-100">
                 {portalProfile.tahfidzLastSurah}
@@ -267,8 +284,55 @@ export function SantriReportsTab({
             </div>
           </div>
 
+          {/* Program Tahsin Al-Qur'an (Terintegrasi) */}
+          <div className="dash-v35-card rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+            <div className="flex items-start gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
+                <BookOpen className="h-5 w-5" />
+              </div>
+              <div className="flex-1 min-w-0">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="text-xs font-medium text-emerald-700 dark:text-emerald-400">
+                      Program Tahsin &amp; Evaluasi Tajwid
+                    </p>
+                    <h3 className="mt-0.5 text-base font-semibold text-slate-900 dark:text-slate-100">
+                      {portalProfile.tahsinLevel && portalProfile.tahsinLevel !== '-'
+                        ? portalProfile.tahsinLevel
+                        : 'Belum ada data level tahsin'}
+                    </h3>
+                  </div>
+                  <span className="font-mono text-sm font-bold tabular-nums text-emerald-700 dark:text-emerald-400">
+                    {tahsinPct}%
+                  </span>
+                </div>
+
+                {portalProfile.tahsinNote.trim() && (
+                  <p className="mt-2 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+                    {portalProfile.tahsinNote}
+                  </p>
+                )}
+
+                <div className="mt-3.5">
+                  <div className="flex items-center justify-between text-xs font-medium text-slate-600 dark:text-slate-400">
+                    <span>Progres Modul Tahsin</span>
+                    <span className="font-mono tabular-nums text-slate-900 dark:text-slate-100">
+                      {portalProfile.tahsinCompletedModules}/{portalProfile.tahsinTotalModules} Modul
+                    </span>
+                  </div>
+                  <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                    <div
+                      className="h-full rounded-full bg-emerald-600 transition-all"
+                      style={{ width: `${tahsinPct}%` }}
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
           {/* Peta 30 Juz */}
-          <div className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+          <div className="dash-v35-card rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
@@ -298,7 +362,7 @@ export function SantriReportsTab({
               {portalProfile.juzStatuses.map((cell) => (
                 <div
                   key={cell.juz}
-                  className={`flex flex-col items-center justify-center rounded-lg border py-2 text-center font-mono text-xs font-semibold tabular-nums ${getJuzCellClass(
+                  className={`dash-v35-tile flex flex-col items-center justify-center rounded-lg border py-2 text-center font-mono text-xs font-semibold tabular-nums ${getJuzCellClass(
                     cell.status
                   )}`}
                   title={`Juz ${cell.juz}: ${cell.status}`}
@@ -373,57 +437,7 @@ export function SantriReportsTab({
         </div>
       )}
 
-      {/* 3. TAHSIN */}
-      {resolvedSubTab === 'tahsin' && (
-        <div className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
-          <div className="flex items-start gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-teal-50 text-teal-700 dark:bg-teal-950/60 dark:text-teal-300">
-              <BookOpen className="h-5 w-5" />
-            </div>
-            <div className="flex-1">
-              <p className="text-xs font-medium text-teal-700 dark:text-teal-400">
-                Program Tahsin Al-Qur&apos;an
-              </p>
-              <h3 className="mt-0.5 text-base font-semibold text-slate-900 dark:text-slate-100">
-                {portalProfile.tahsinLevel && portalProfile.tahsinLevel !== '-'
-                  ? portalProfile.tahsinLevel
-                  : 'Belum ada data level tahsin'}
-              </h3>
-              {portalProfile.tahsinNote.trim() && (
-                <p className="mt-2 text-xs text-slate-600 dark:text-slate-300">
-                  {portalProfile.tahsinNote}
-                </p>
-              )}
-
-              <div className="mt-4">
-                <div className="flex items-center justify-between text-xs font-medium text-slate-600 dark:text-slate-400">
-                  <span>Progres Modul Tahsin</span>
-                  <span className="font-mono tabular-nums text-slate-900 dark:text-slate-100">
-                    {portalProfile.tahsinCompletedModules}/{portalProfile.tahsinTotalModules} Modul
-                  </span>
-                </div>
-                <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
-                  <div
-                    className="h-full rounded-full bg-teal-600 transition-all"
-                    style={{
-                      width: `${Math.min(
-                        100,
-                        Math.round(
-                          (portalProfile.tahsinCompletedModules /
-                            Math.max(1, portalProfile.tahsinTotalModules)) *
-                            100
-                        )
-                      )}%`,
-                    }}
-                  />
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* 4. BUKU KONSELING, ADAB & PRESTASI */}
+      {/* 3. BUKU KONSELING, ADAB & PRESTASI */}
       {resolvedSubTab === 'prestasi' && (
         <div className="space-y-5">
           {(Boolean(portalProfile.adabNote?.trim()) ||

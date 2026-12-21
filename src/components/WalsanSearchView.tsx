@@ -16,6 +16,7 @@ import type {
 import { AgendaCountdownCard } from './AgendaCountdownCard.tsx';
 import { BrandMark } from './BrandMark.tsx';
 import { SantriDashboardSection } from './SantriDashboardSection.tsx';
+import { WordRevealTitle } from './WordRevealTitle.tsx';
 
 interface WalsanSearchViewProps {
   config: AppConfig;
@@ -303,7 +304,11 @@ export function WalsanSearchView({
   );
 
   return (
-    <main className="mx-auto w-full max-w-4xl px-4 pb-16 sm:px-6">
+    <main
+      className={`mx-auto w-full px-4 pb-16 transition-all duration-200 sm:px-6 ${
+        hasResult ? 'max-w-6xl' : 'max-w-4xl'
+      }`}
+    >
       {/* Google-style centered hero header when idle; compacts smoothly when result is displayed */}
       <section
         className={`flex flex-col items-center text-center transition-all duration-200 ${
@@ -320,13 +325,13 @@ export function WalsanSearchView({
           <BrandMark logoUrl={config.logoUrl} appName={config.appName} size={hasResult ? 'sm' : 'lg'} />
         </button>
 
-        <h1
+        <WordRevealTitle
+          as="h1"
+          text={config.appName}
           className={`mt-4 font-semibold tracking-tight text-slate-900 dark:text-slate-100 ${
             hasResult ? 'text-xl sm:text-2xl' : 'text-3xl sm:text-4xl'
           }`}
-        >
-          {config.appName}
-        </h1>
+        />
         <p className="mt-1 text-xs font-medium tracking-wide text-teal-700 uppercase dark:text-teal-400">
           {config.subtitle}
         </p>

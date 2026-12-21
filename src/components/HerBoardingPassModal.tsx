@@ -1,9 +1,10 @@
-import { Download, Loader2, Plane, X } from 'lucide-react';
+import { Download, Loader2, Lock, Plane, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import {
   downloadHerBoardingPassJpeg,
   renderHerBoardingPassToCanvas,
 } from '../lib/herBoardingPass.ts';
+import { canDownloadBoardingPass } from '../lib/sppDisplay.ts';
 import type {
   HerBoardingPassSettings,
   HerBoardingPassTheme,
@@ -49,8 +50,10 @@ export function HerBoardingPassModal({
 
   if (!student) return null;
 
+  const canDownload = canDownloadBoardingPass(student);
+
   async function handleDownload() {
-    if (!student) return;
+    if (!student || !canDownload) return;
     setDownloading(true);
     try {
       await downloadHerBoardingPassJpeg(student, settings);
@@ -207,23 +210,47 @@ export function HerBoardingPassModal({
         </div>
 
         {/* Footer Actions */}
-        <div className="mt-5 flex flex-wrap items-center justify-end gap-2.5 border-t border-slate-100 pt-4">
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
-          >
-            Tutup
-          </button>
-          <button
-            type="button"
-            onClick={() => void handleDownload()}
-            disabled={downloading}
-            className="inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-4 py-2 text-xs font-semibold text-white transition hover:bg-emerald-800 disabled:opacity-60"
-          >
-            <Download className="h-4 w-4" />
-            <span>{downloading ? 'Membuat JPEG...' : 'Unduh Boarding Pass (.jpg)'}</span>
-          </button>
+        <div className="mt-5 flex flex-wrap items-center justify-between gap-2.5 border-t border-slate-100 pt-4">
+          {!canDownload ? (
+            <p className="text-[11px] font-medium text-amber-800">
+              Terkunci: unduh JPG otomatis terbuka setelah pembayaran SPP Januari atau lebih.
+            </p>
+          ) : (
+            <span />
+          )}
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+            >
+              Tutup
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleDownload()}
+              disabled={downloading || !canDownload}
+              title={
+                canDownload
+                  ? 'Unduh Boarding Pass dalam format JPEG'
+                  : 'Otomatis terbuka setelah pembayaran SPP Januari atau lebih tercatat'
+              }
+              className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold transition ${
+                canDownload
+                  ? 'bg-emerald-700 text-white hover:bg-emerald-800 disabled:opacity-60'
+                  : 'cursor-not-allowed border border-slate-300 bg-slate-100 text-slate-500'
+              }`}
+            >
+              {canDownload ? <Download className="h-4 w-4" /> : <Lock className="h-4 w-4" />}
+              <span>
+                {!canDownload
+                  ? 'Unduh Boarding Pass (.jpg) — Terkunci'
+                  : downloading
+                  ? 'Membuat JPEG...'
+                  : 'Unduh Boarding Pass (.jpg)'}
+              </span>
+            </button>
+          </div>
         </div>
       </div>
     </div>

@@ -2,6 +2,7 @@ import { Search, ShieldCheck } from 'lucide-react';
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { AdminAuthModal } from './components/AdminAuthModal.tsx';
 import { BrandMark } from './components/BrandMark.tsx';
+import { GlassyNavTabs, type GlassyTabItem } from './components/GlassyNavTabs.tsx';
 import { OfflineIndicator } from './components/OfflineIndicator.tsx';
 import { PWAInstallButton } from './components/PWAInstallButton.tsx';
 import { WalsanSearchView } from './components/WalsanSearchView.tsx';
@@ -248,35 +249,30 @@ function AppContent() {
             </button>
           </div>
 
-          {/* Zone 2: Navigation Links */}
-          <nav aria-label="Peran Pengguna" className="flex items-center gap-1 sm:gap-2">
-            <button
-              type="button"
-              onClick={() => setActiveView('walsan')}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium whitespace-nowrap shrink-0 transition ${
-                activeView === 'walsan'
-                  ? 'bg-slate-100 text-slate-900 dark:bg-slate-800 dark:text-slate-100'
-                  : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800/70 dark:hover:text-white'
-              }`}
-            >
-              <Search className="h-3.5 w-3.5" />
-              <span>Cek Walsan</span>
-            </button>
-
-            {adminToken && (
-              <button
-                type="button"
-                onClick={() => setActiveView('admin')}
-                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium whitespace-nowrap shrink-0 transition ${
-                  activeView === 'admin'
-                    ? 'bg-teal-50 text-teal-800 dark:bg-teal-950/60 dark:text-teal-300'
-                    : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800/70 dark:hover:text-white'
-                }`}
-              >
-                <ShieldCheck className="h-3.5 w-3.5" />
-                <span>Panel Admin</span>
-              </button>
-            )}
+          {/* Zone 2: Glassy Navigation Tabs V5 */}
+          <nav aria-label="Peran Pengguna" className="flex items-center">
+            <GlassyNavTabs<ActiveRoleView>
+              size="sm"
+              ariaLabel="Navigasi Peran Pengguna"
+              activeId={activeView === 'admin' && adminToken ? 'admin' : 'walsan'}
+              onChange={(id) => {
+                if (id === 'admin' && adminToken) {
+                  setActiveView('admin');
+                } else {
+                  setActiveView('walsan');
+                }
+              }}
+              items={
+                adminToken
+                  ? ([
+                      { id: 'walsan', label: 'Cek Walsan', icon: Search },
+                      { id: 'admin', label: 'Panel Admin', icon: ShieldCheck },
+                    ] as ReadonlyArray<GlassyTabItem<ActiveRoleView>>)
+                  : ([
+                      { id: 'walsan', label: 'Cek Walsan', icon: Search },
+                    ] as ReadonlyArray<GlassyTabItem<ActiveRoleView>>)
+              }
+            />
           </nav>
 
           {/* Zone 3: Primary Action + PWA Install */}

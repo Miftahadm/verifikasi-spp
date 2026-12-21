@@ -211,6 +211,179 @@ html.theme-glass [role="status"].bg-teal-700 {
     inset 0 1px 0 rgba(255, 255, 255, 0.35);
 }
 
+/* =====================================================================
+   GLASSY NAVIGATION TABS V5 — Frosted Pill Track & Sliding Glass Thumb
+   ===================================================================== */
+.glassy-tabs-v5 {
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.56), rgba(241, 245, 249, 0.42));
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  border: 1px solid rgba(255, 255, 255, 0.78);
+  box-shadow:
+    0 10px 28px -14px rgba(15, 118, 110, 0.25),
+    0 2px 6px rgba(15, 23, 42, 0.06),
+    inset 0 1px 0 rgba(255, 255, 255, 0.92),
+    inset 0 -1px 0 rgba(15, 23, 42, 0.04);
+}
+
+.glassy-tabs-v5-indicator {
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.92), rgba(204, 251, 241, 0.72));
+  border: 1px solid rgba(15, 118, 110, 0.28);
+  box-shadow:
+    0 6px 16px -6px rgba(15, 118, 110, 0.34),
+    inset 0 1px 1px rgba(255, 255, 255, 0.98),
+    inset 0 -1px 2px rgba(15, 118, 110, 0.08);
+}
+
+html.dark .glassy-tabs-v5 {
+  background: linear-gradient(135deg, rgba(30, 41, 59, 0.68), rgba(15, 23, 42, 0.58));
+  border-color: rgba(148, 163, 184, 0.22);
+  box-shadow:
+    0 12px 30px -14px rgba(0, 0, 0, 0.65),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+html.dark .glassy-tabs-v5-indicator {
+  background: linear-gradient(145deg, rgba(20, 184, 166, 0.28), rgba(15, 118, 110, 0.38));
+  border-color: rgba(45, 212, 191, 0.42);
+  box-shadow:
+    0 8px 18px -6px rgba(20, 184, 166, 0.35),
+    inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+
+html.theme-manga .glassy-tabs-v5 {
+  background: linear-gradient(135deg, rgba(255, 253, 248, 0.88), rgba(244, 240, 230, 0.78));
+  border: 2px solid #0f172a !important;
+  box-shadow:
+    3px 3px 0 #0f172a,
+    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+}
+
+html.theme-manga .glassy-tabs-v5-indicator {
+  background: linear-gradient(145deg, rgba(204, 251, 241, 0.92), rgba(153, 246, 228, 0.78));
+  border: 1.5px solid #0f172a;
+  box-shadow: 2px 2px 0 rgba(15, 23, 42, 0.88);
+}
+
+/* Override manga generic button border inside glassy tabs so tabs look sleek */
+html.theme-manga .glassy-tabs-v5 button {
+  border: none !important;
+  box-shadow: none !important;
+  transform: none !important;
+}
+
+.glassy-dock-v5 {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.72), rgba(241, 245, 249, 0.68));
+  backdrop-filter: blur(22px) saturate(185%);
+  -webkit-backdrop-filter: blur(22px) saturate(185%);
+  border: 1px solid rgba(255, 255, 255, 0.82);
+  box-shadow:
+    0 12px 32px -12px rgba(15, 118, 110, 0.3),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+}
+
+html.dark .glassy-dock-v5 {
+  background: linear-gradient(180deg, rgba(30, 41, 59, 0.82), rgba(15, 23, 42, 0.86));
+  border-color: rgba(148, 163, 184, 0.24);
+  box-shadow:
+    0 14px 36px -12px rgba(0, 0, 0, 0.72),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+html.theme-manga .glassy-dock-v5 {
+  background: rgba(255, 253, 247, 0.94);
+  border: 2px solid #0f172a;
+  box-shadow: 4px 4px 0 #0f172a;
+}
+
+/* =====================================================================
+   DASHBOARD V35 — Smooth Hover Animations & Tactile Card Transitions
+   ===================================================================== */
+.dash-v35-card {
+  transition:
+    transform 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 220ms ease;
+  will-change: transform;
+}
+
+.dash-v35-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 14px 32px -18px rgba(15, 118, 110, 0.24), 0 4px 10px -6px rgba(15, 23, 42, 0.08);
+}
+
+html.dark .dash-v35-card:hover {
+  box-shadow: 0 16px 36px -16px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(45, 212, 191, 0.16);
+}
+
+html.theme-manga .dash-v35-card:hover {
+  transform: translate(-2px, -2px);
+  box-shadow: 6px 6px 0 #0f172a !important;
+}
+
+.dash-v35-tile {
+  transition:
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 200ms ease,
+    border-color 200ms ease;
+}
+
+.dash-v35-tile:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 12px 24px -14px rgba(15, 118, 110, 0.28);
+}
+
+.dash-v35-tile:active {
+  transform: translateY(-1px) scale(0.985);
+}
+
+.dash-v35-tile .dash-v35-icon {
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.dash-v35-tile:hover .dash-v35-icon {
+  transform: scale(1.1) rotate(-2deg);
+}
+
+html.theme-manga .dash-v35-tile:hover {
+  transform: translate(-2px, -2px);
+  box-shadow: 4px 4px 0 #0f172a !important;
+}
+
+.dash-v35-row {
+  transition:
+    transform 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 180ms ease;
+}
+
+.dash-v35-row:hover {
+  transform: translateX(3px);
+}
+
+.dash-v35-bar {
+  transition:
+    height 420ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 180ms ease,
+    transform 200ms ease;
+}
+
+.dash-v35-bar-col:hover .dash-v35-bar {
+  transform: scaleY(1.04);
+  transform-origin: bottom;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dash-v35-card,
+  .dash-v35-tile,
+  .dash-v35-tile .dash-v35-icon,
+  .dash-v35-row,
+  .dash-v35-bar {
+    transition: none !important;
+    transform: none !important;
+  }
+}
+
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }

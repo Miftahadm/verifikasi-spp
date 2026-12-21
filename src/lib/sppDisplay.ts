@@ -1,3 +1,5 @@
+import { SPP_TARGET_MONTHS, type SantriRecord, type WalsanSantriResult } from '../types/adm.ts';
+
 export interface JumlahNunggakDisplay {
   label: string;
   value: string;
@@ -38,4 +40,22 @@ export function formatJumlahNunggakDisplay(rawValue: string | undefined): Jumlah
     value: trimmed,
     isAdvanceCredit: false,
   };
+}
+
+export function canDownloadBoardingPass(
+  student:
+    | (Pick<SantriRecord, 'payments' | 'kodeStatus'> & { isBeasiswa?: boolean })
+    | (Pick<WalsanSantriResult, 'payments' | 'kodeStatus' | 'isBeasiswa'>)
+): boolean {
+  if (student.isBeasiswa) {
+    return true;
+  }
+  const kode = (student.kodeStatus ?? '').trim().toUpperCase();
+  if (kode.includes('BEASISWA') || kode.includes('FREE') || kode.includes('GRATIS')) {
+    return true;
+  }
+  return SPP_TARGET_MONTHS.some((month) => {
+    const val = (student.payments?.[month] ?? '').trim();
+    return val.length > 0 && val !== '-' && val !== '0';
+  });
 }

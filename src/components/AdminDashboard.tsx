@@ -63,7 +63,9 @@ import {
 import { AdminPortalTab } from './AdminPortalTab.tsx';
 import { AgendaCountdownCard } from './AgendaCountdownCard.tsx';
 import { BrandMark } from './BrandMark.tsx';
+import { GlassyNavTabs } from './GlassyNavTabs.tsx';
 import { HerSemesterTab } from './HerSemesterTab.tsx';
+import { WordRevealTitle } from './WordRevealTitle.tsx';
 
 interface AdminDashboardProps {
   token: string;
@@ -822,9 +824,11 @@ export function AdminDashboard({
       {/* Header & Admin Sub-Navigation */}
       <div className="flex flex-col justify-between gap-4 border-b border-slate-200 pb-5 sm:flex-row sm:items-center dark:border-slate-800">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight text-slate-900 sm:text-2xl dark:text-slate-100">
-            Panel Manajemen Admin
-          </h1>
+          <WordRevealTitle
+            as="h1"
+            text="Panel Manajemen Admin"
+            className="text-xl font-semibold tracking-tight text-slate-900 sm:text-2xl dark:text-slate-100"
+          />
           <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
             Kelola pembayaran SPP bulanan (Jan–Jun), HER Semester & boarding pass, Portal Santri, antarmuka Walsan, dan pemantauan sistem.
           </p>
@@ -871,72 +875,20 @@ export function AdminDashboard({
         </div>
       </div>
 
-      {/* Tabs */}
-      <div className="mt-5 flex flex-wrap gap-2 border-b border-slate-200 dark:border-slate-800">
-        <button
-          type="button"
-          onClick={() => setActiveTab('students')}
-          className={`inline-flex items-center gap-2 border-b-2 px-3 py-2.5 text-xs font-semibold whitespace-nowrap shrink-0 transition ${
-            activeTab === 'students'
-              ? 'border-teal-700 text-teal-700 dark:border-teal-400 dark:text-teal-400'
-              : 'border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
-          }`}
-        >
-          <Database className="h-4 w-4" />
-          <span>Data & Input SPP (Jan–Jun)</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab('her')}
-          className={`inline-flex items-center gap-2 border-b-2 px-3 py-2.5 text-xs font-semibold whitespace-nowrap shrink-0 transition ${
-            activeTab === 'her'
-              ? 'border-teal-700 text-teal-700 dark:border-teal-400 dark:text-teal-400'
-              : 'border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
-          }`}
-        >
-          <Plane className="h-4 w-4" />
-          <span>HER Semester</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab('portal')}
-          className={`inline-flex items-center gap-2 border-b-2 px-3 py-2.5 text-xs font-semibold whitespace-nowrap shrink-0 transition ${
-            activeTab === 'portal'
-              ? 'border-teal-700 text-teal-700 dark:border-teal-400 dark:text-teal-400'
-              : 'border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
-          }`}
-        >
-          <BookOpen className="h-4 w-4" />
-          <span>Portal Santri</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab('appearance')}
-          className={`inline-flex items-center gap-2 border-b-2 px-3 py-2.5 text-xs font-semibold whitespace-nowrap shrink-0 transition ${
-            activeTab === 'appearance'
-              ? 'border-teal-700 text-teal-700 dark:border-teal-400 dark:text-teal-400'
-              : 'border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
-          }`}
-        >
-          <LayoutGrid className="h-4 w-4" />
-          <span>Kustomisasi Tampilan</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab('monitoring')}
-          className={`inline-flex items-center gap-2 border-b-2 px-3 py-2.5 text-xs font-semibold whitespace-nowrap shrink-0 transition ${
-            activeTab === 'monitoring'
-              ? 'border-teal-700 text-teal-700 dark:border-teal-400 dark:text-teal-400'
-              : 'border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
-          }`}
-        >
-          <Activity className="h-4 w-4" />
-          <span>Monitoring & Keamanan</span>
-        </button>
+      {/* Tabs — Glassy Navigation Tabs V5 */}
+      <div className="mt-5">
+        <GlassyNavTabs<AdminTab>
+          ariaLabel="Navigasi Panel Admin"
+          activeId={activeTab}
+          onChange={setActiveTab}
+          items={[
+            { id: 'students', label: 'Data & Input SPP (Jan–Jun)', icon: Database },
+            { id: 'her', label: 'HER Semester', icon: Plane },
+            { id: 'portal', label: 'Portal Santri', icon: BookOpen },
+            { id: 'appearance', label: 'Kustomisasi Tampilan', icon: LayoutGrid },
+            { id: 'monitoring', label: 'Monitoring & Keamanan', icon: Activity },
+          ]}
+        />
       </div>
 
       {/* Cloud Sync Online Status Bar */}
