@@ -18,7 +18,10 @@ function initDb(): Firestore {
   try {
     return initializeFirestore(
       app,
-      { experimentalForceLongPolling: true },
+      {
+        experimentalForceLongPolling: true,
+        ignoreUndefinedProperties: true,
+      },
       firebaseConfig.firestoreDatabaseId
     );
   } catch {
@@ -83,21 +86,43 @@ export function handleFirestoreError(
   throw new Error(JSON.stringify(errInfo));
 }
 
+function isOfflineError(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  const msg = error.message.toLowerCase();
+  const code = (error as { code?: string }).code;
+  return code === 'unavailable' || msg.includes('the client is offline');
+}
+
 export async function testConnection(): Promise<void> {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) {
     return;
   }
+  const ref = doc(db, 'test', 'connection');
   try {
-    await getDocFromServer(doc(db, 'test', 'connection'));
-  } catch (error) {
-    if (error instanceof Error && error.message.includes('the client is offline')) {
-      console.error('Please check your Firebase configuration.');
+    await getDocFromServer(ref);
+  } catch (firstError) {
+    if (!isOfflineError(firstError)) {
+      return;
+    }
+    // Retry once after a brief delay to ignore transient proxy/iframe startup blips
+    await new Promise((resolve) => setTimeout(resolve, 2000));
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      return;
+    }
+    try {
+      await getDocFromServer(ref);
+    } catch (retryError) {
+      if (isOfflineError(retryError)) {
+        console.warn('Firestore sedang tidak terjangkau sementara; aplikasi berjalan dalam mode cadangan lokal.');
+      }
     }
   }
 }
 
 if (typeof window !== 'undefined') {
-  void testConnection();
+  window.setTimeout(() => {
+    void testConnection();
+  }, 500);
 }
 
 export async function signInWithGoogle(): Promise<UserCredential> {

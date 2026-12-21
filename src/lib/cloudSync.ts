@@ -93,6 +93,20 @@ export interface CloudSyncMeta {
 
 const VALID_LAYOUTS = new Set<ButtonLayoutMode>(['centered-row', 'grid-cards', 'minimal']);
 
+function isTransientFirestoreError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const code = (error as { code?: string }).code;
+  const message = error instanceof Error ? error.message.toLowerCase() : String(error).toLowerCase();
+  return code === 'unavailable' || message.includes('the client is offline');
+}
+
+function handleListenerError(error: unknown, path: string): void {
+  if (isTransientFirestoreError(error)) {
+    return;
+  }
+  handleFirestoreError(error, OperationType.GET, path);
+}
+
 function timestampToIso(val: unknown): string {
   if (val instanceof Timestamp) {
     return val.toDate().toISOString();
@@ -308,7 +322,7 @@ export function subscribeAppConfig(onData: (config: AppConfig) => void): () => v
       }
     },
     (error) => {
-      handleFirestoreError(error, OperationType.GET, path);
+      handleListenerError(error, path);
     }
   );
 }
@@ -325,7 +339,7 @@ export function subscribeHerPassSettings(
       }
     },
     (error) => {
-      handleFirestoreError(error, OperationType.GET, path);
+      handleListenerError(error, path);
     }
   );
 }
@@ -373,7 +387,7 @@ export function subscribeAgendaCountdown(
       }
     },
     (error) => {
-      handleFirestoreError(error, OperationType.GET, path);
+      handleListenerError(error, path);
     }
   );
 }
@@ -393,7 +407,7 @@ export function subscribeSyncMeta(onData: (meta: CloudSyncMeta) => void): () => 
       }
     },
     (error) => {
-      handleFirestoreError(error, OperationType.GET, path);
+      handleListenerError(error, path);
     }
   );
 }
@@ -418,7 +432,7 @@ export function subscribeStudentOverride(
       onData(parseOverrideDoc(snap.data() as Record<string, unknown>));
     },
     (error) => {
-      handleFirestoreError(error, OperationType.GET, path);
+      handleListenerError(error, path);
     }
   );
 }
