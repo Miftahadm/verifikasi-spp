@@ -42,6 +42,7 @@ interface PersistedSheetState {
   colIndices: Record<string, number>;
   students: SantriRecord[];
   lastSyncedAt: string;
+  seedFile?: string;
 }
 
 const INDEX_CACHE_KEY = 'sheets:indexes';
@@ -96,8 +97,10 @@ function getStoreFile(): string {
   return path.join(getDataDir(), 'spp-store.json');
 }
 
+const CSV_SEED_FILE = 'BAYAR_SPP_3ec902b8';
+
 function getCsvSeedPath(): string {
-  return path.resolve(process.cwd(), 'public', 'assets', 'aistudio', 'BAYAR_SPP_99d9153f');
+  return path.resolve(process.cwd(), 'public', 'assets', 'aistudio', CSV_SEED_FILE);
 }
 
 export function normalizePrivateKey(rawKey: string | undefined): string | null {
@@ -193,7 +196,11 @@ function loadLocalStoreOrCsv(): PersistedSheetState {
     try {
       const raw = fs.readFileSync(storeFile, 'utf-8');
       const parsed = JSON.parse(raw) as PersistedSheetState;
+      const hasValidSeed = isGoogleSheetsConfigured()
+        ? parsed.seedFile === 'google-sheets' || !parsed.seedFile
+        : parsed.seedFile === CSV_SEED_FILE;
       if (
+        hasValidSeed &&
         Array.isArray(parsed.students) &&
         (parsed.students.length === 0 ||
           (typeof parsed.students[0].jumlahNunggak === 'string' &&
@@ -220,6 +227,7 @@ function loadLocalStoreOrCsv(): PersistedSheetState {
     colIndices: parsed.colIndices,
     students: parsed.students,
     lastSyncedAt: new Date().toISOString(),
+    seedFile: CSV_SEED_FILE,
   };
 
   saveLocalStore(state);
@@ -254,6 +262,7 @@ async function fetchFromGoogleSheets(): Promise<PersistedSheetState> {
     colIndices: parsed.colIndices,
     students: parsed.students,
     lastSyncedAt: new Date().toISOString(),
+    seedFile: 'google-sheets',
   };
   saveLocalStore(state);
   return state;
@@ -480,7 +489,7 @@ export async function updateStudentHer(
 
   if (typeof updates.sudahHer === 'string') {
     nextSudahHer = updates.sudahHer.trim().slice(0, 80);
-    const colIdx = state.colIndices['SUDAH HER'] ?? 37;
+    const colIdx = state.colIndices['SUDAH HER'] ?? state.colIndices['HER SEMESTER'] ?? 37;
     sheetUpdates.push({
       range: `${prefix}${columnIndexToLetter(colIdx)}${target.rowIndex}`,
       values: [[nextSudahHer]],

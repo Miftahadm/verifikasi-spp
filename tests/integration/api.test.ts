@@ -48,8 +48,10 @@ describe('adm 2027 API Integration Tests (Walsan & Admin)', () => {
     expect(foundRes.status).toBe(200);
     expect(foundRes.body.student.nama).toBe('Farel Athalizz Calief');
     expect(foundRes.body.student.bsi).toBe('00220111120');
-    expect(foundRes.body.student.jumlahNunggak).toBe('0');
-    expect(foundRes.body.student.sppSudahDibayarkanKet).toBe('Juli (6) - Desember');
+    expect(foundRes.body.student.jumlahNunggak).toBe('-1,000,000');
+    expect(foundRes.body.student.sppSudahDibayarkanKet).toBe('Juli (7) - Januari');
+    expect(foundRes.body.student.payments.JAN).toBe('2026/12/29');
+    expect(foundRes.body.student.saldoCashless).toBe('280500');
     expect(foundRes.body.student.siCashless).toBe('01100984');
     expect(foundRes.body.student).not.toHaveProperty('wa');
 

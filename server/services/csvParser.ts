@@ -133,7 +133,7 @@ export function parseMatrixToRecords(matrix: string[][]): ParsedSheetData {
   const idxJuni = colIndices['JUNI'] ?? 30;
   const idxNisn = colIndices['NISN'] ?? 33;
   const idxNis = colIndices['NIS'] ?? 35;
-  const idxSudahHer = colIndices['SUDAH HER'] ?? 37;
+  const idxSudahHer = colIndices['SUDAH HER'] ?? colIndices['HER SEMESTER'] ?? 37;
   const idxHerNaikKelas = colIndices['HER NAIK KELAS'] ?? 38;
   const idxSiCashless = colIndices['SICASHLESS'] ?? 41;
   const idxSaldoCashless = colIndices['SALDO CASHLESS'] ?? 42;

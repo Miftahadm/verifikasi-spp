@@ -39,16 +39,19 @@ describe('Google Sheets & CSV Parser Unit Tests', () => {
   });
 
   it('parses the full production SPP CSV dataset without trailing empty rows', () => {
-    const csvPath = path.resolve(process.cwd(), 'public', 'assets', 'aistudio', 'BAYAR_SPP_99d9153f');
+    const csvPath = path.resolve(process.cwd(), 'public', 'assets', 'aistudio', 'BAYAR_SPP_3ec902b8');
     const content = fs.readFileSync(csvPath, 'utf-8');
     const matrix = parseCsvMatrix(content);
     const parsed = parseMatrixToRecords(matrix);
 
     expect(parsed.students.length).toBeGreaterThan(400);
+    expect(parsed.colIndices['HER SEMESTER']).toBe(37);
     const farel = parsed.students.find((s) => s.bsi === '00220111120');
     expect(farel).toBeDefined();
     expect(farel?.nama).toBe('Farel Athalizz Calief');
     expect(farel?.kelas).toBe('VII A Ikhwan');
+    expect(farel?.payments.JAN).toBe('2026/12/29');
+    expect(farel?.saldoCashless).toBe('280500');
     expect(farel?.siCashless).toBe('01100984');
     expect(farel?.rowIndex).toBe(2);
 
@@ -56,6 +59,7 @@ describe('Google Sheets & CSV Parser Unit Tests', () => {
     expect(wisnu).toBeDefined();
     expect(wisnu?.nama).toBe('Wisnu Subroto');
     expect(wisnu?.herKelas).toBe('4,020,000');
+    expect(wisnu?.sudahHer).toBe('Lunas Juli');
     expect(isHerSettled(wisnu!)).toBe(true);
 
     const kelvin = parsed.students.find((s) => s.bsi === '00220111093');
