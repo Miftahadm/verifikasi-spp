@@ -161,6 +161,8 @@ describe('Google Sheets & CSV Parser Unit Tests', () => {
     expect(parseRupiahValue('#VALUE!')).toBe(0);
     expect(parseRupiahValue('LILLAH')).toBe(0);
     expect(parseRupiahValue('280500')).toBe(280500);
+    expect(parseRupiahValue('TA.2026/2027 (12) - Juli 2026')).toBe(0);
+    expect(parseRupiahValue('2026/12/29')).toBe(0);
 
     expect(normalizeSheetDate('2026.08.03')).toBe('2026-08-03');
     expect(normalizeSheetDate('2026/12/29')).toBe('2026-12-29');
@@ -172,7 +174,7 @@ describe('Google Sheets & CSV Parser Unit Tests', () => {
     expect(normalizeSheetDate('9,000,000')).toBeNull();
   });
 
-  it('extracts latest numeric Saldo Terkini from Column J of BSI sheet', () => {
+  it('extracts Saldo Terkini directly from Column J Row 2 (BSI!J2) of BSI sheet', () => {
     const matrix = [
       ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'Saldo Akhir'],
       ['1', '', '', '', '', '', '', '', '', 'Rp 50,000,000'],
@@ -180,15 +182,21 @@ describe('Google Sheets & CSV Parser Unit Tests', () => {
       ['3', '', '', '', '', '', '', '', '', ''],
     ];
     expect(extractBsiColJSaldo(matrix)).toEqual({
-      saldoTerkiniColJ: 72500000,
-      saldoTerkiniColJRaw: 'Rp 72,500,000',
-      saldoTerkiniColJCell: 'BSI!J3',
+      saldoTerkiniColJ: 50000000,
+      saldoTerkiniColJRaw: 'Rp 50,000,000',
+      saldoTerkiniColJCell: 'BSI!J2',
       saldoTerkiniColJHeader: 'Saldo Akhir',
     });
+    const emptyJ2 = [
+      ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'Saldo Akhir'],
+      ['1', '', '', '', '', '', '', '', '', ''],
+      ['2', '', '', '', '', '', '', '', '', 'Rp 72,500,000'],
+    ];
+    expect(extractBsiColJSaldo(emptyJ2).saldoTerkiniColJ).toBeNull();
     expect(extractBsiColJSaldo(null).saldoTerkiniColJ).toBeNull();
   });
 
-  it('ranks expense categories highest-to-lowest and derives financial status accurately', () => {
+  it('ranks expense categories highest-to-lowest strictly from source BSI and derives financial status accurately', () => {
     const rows = [
       {
         id: 't1',
@@ -199,7 +207,7 @@ describe('Google Sheets & CSV Parser Unit Tests', () => {
         kelas: '',
         label: 'Tagihan listrik',
         nominalRp: 3000000,
-        source: 'Manual' as const,
+        source: 'BSI' as const,
         status: 'Tercatat',
         type: 'pengeluaran' as const,
         category: 'Listrik, Air & Internet',
@@ -213,10 +221,24 @@ describe('Google Sheets & CSV Parser Unit Tests', () => {
         kelas: '',
         label: 'Honor pengajar',
         nominalRp: 12000000,
-        source: 'Manual' as const,
+        source: 'BSI' as const,
         status: 'Tercatat',
         type: 'pengeluaran' as const,
         category: 'Gaji & Honor',
+      },
+      {
+        id: 't2-manual',
+        date: '2026-12-21',
+        rawDate: '2026-12-21',
+        bsi: '',
+        nama: 'Kas Manual',
+        kelas: '',
+        label: 'Belanja ATK manual',
+        nominalRp: 500000,
+        source: 'Manual' as const,
+        status: 'Tercatat',
+        type: 'pengeluaran' as const,
+        category: 'ATK & Pendidikan',
       },
       {
         id: 't3',
@@ -267,7 +289,7 @@ describe('Google Sheets & CSV Parser Unit Tests', () => {
           liveSheetRows: [],
           saldoTerkiniColJ: 88000000,
           saldoTerkiniColJRaw: '88,000,000',
-          saldoTerkiniColJCell: 'BSI!J11',
+          saldoTerkiniColJCell: 'BSI!J2',
           saldoTerkiniColJHeader: 'Saldo Akhir',
         },
         manualSaldoColJFallback: { amountRp: 5000000, note: 'old', updatedAt: '' },
@@ -279,8 +301,12 @@ describe('Google Sheets & CSV Parser Unit Tests', () => {
       'Gaji & Honor',
       'Listrik, Air & Internet',
     ]);
+    expect(result.bsiPengeluaranTotalRp).toBe(15000000);
+    expect(result.bsiPengeluaranCount).toBe(2);
+    expect(result.pengeluaranByCategory[0].percentage).toBe(80);
+    expect(result.pengeluaranByCategory[1].percentage).toBe(20);
     expect(result.statusCode).toBe('defisit');
-    expect(result.netCashflowRp).toBe(-5000000);
+    expect(result.netCashflowRp).toBe(-5500000);
     expect(result.saldoTerkiniSource).toBe('live-bsi-col-j');
     expect(result.saldoTerkiniRp).toBe(88000000);
     expect(result.rekomendasiLangkah.length).toBeGreaterThanOrEqual(3);

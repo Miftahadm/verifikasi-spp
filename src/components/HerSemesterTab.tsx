@@ -7,9 +7,12 @@ import {
   FileText,
   ImageDown,
   Lock,
+  Pencil,
   Plane,
+  Save,
   Search,
   SlidersHorizontal,
+  X,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useFirebase } from '../context/FirebaseContext.tsx';
@@ -57,6 +60,7 @@ export function HerSemesterTab({
   cloudSyncVersion,
   passSettings,
   onPassSettingsChange,
+  onStudentUpdated,
   onNotice,
   onAuthExpired,
 }: HerSemesterTabProps) {
@@ -83,6 +87,13 @@ export function HerSemesterTab({
   const [downloadingBsi, setDownloadingBsi] = useState<string | null>(null);
   const [exportingExcel, setExportingExcel] = useState(false);
   const [herPdfProgress, setHerPdfProgress] = useState<{ done: number; total: number } | null>(null);
+
+  // Edit HER modal state (Read-Write khusus Admin)
+  const [editingStudent, setEditingStudent] = useState<SantriRecord | null>(null);
+  const [editSudahHer, setEditSudahHer] = useState('');
+  const [editHerKelas, setEditHerKelas] = useState('');
+  const [editHerNaikKelas, setEditHerNaikKelas] = useState('');
+  const [savingHer, setSavingHer] = useState(false);
 
   useEffect(() => {
     studentCountRef.current = students.length;
@@ -212,7 +223,65 @@ export function HerSemesterTab({
     return parts.length > 0 ? parts.join(', ') : 'Semua Santri';
   }, [selectedClass, herFilter, searchQuery]);
 
-  // Data HER Semester bersifat Read-Only: perubahan hanya dilakukan langsung melalui file spreadsheet.
+  function openEditHer(student: SantriRecord) {
+    setEditingStudent(student);
+    setEditSudahHer(student.sudahHer ?? '');
+    setEditHerKelas(student.herKelas ?? '');
+    setEditHerNaikKelas(student.herNaikKelas ?? '');
+  }
+
+  async function handleSaveHer(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editingStudent) return;
+    setSavingHer(true);
+    try {
+      const res = await fetch(
+        `/api/admin/students/${encodeURIComponent(editingStudent.bsi)}/her`,
+        {
+          method: 'PATCH',
+          headers: {
+            Authorization: `Bearer ${token}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            sudahHer: editSudahHer,
+            herKelas: editHerKelas,
+            herNaikKelas: editHerNaikKelas,
+          }),
+        }
+      );
+      if (res.status === 401) {
+        onAuthExpired();
+        return;
+      }
+      const data = (await res.json()) as {
+        student?: SantriRecord;
+        stats?: AdminStatsSummary;
+        syncedTo?: 'google-sheets' | 'local-cache';
+        error?: string;
+      };
+      if (!res.ok || !data.student) {
+        onNotice({ type: 'error', text: data.error || 'Gagal menyimpan perubahan HER Semester.' });
+        return;
+      }
+      setStudents((prev) =>
+        prev.map((item) => (item.bsi === data.student!.bsi ? data.student! : item))
+      );
+      onStudentUpdated(data.student, data.stats);
+      setEditingStudent(null);
+      onNotice({
+        type: 'success',
+        text:
+          data.syncedTo === 'google-sheets'
+            ? `Data HER ${data.student.nama} berhasil ditulis langsung ke Google Sheets.`
+            : `Data HER ${data.student.nama} berhasil diperbarui pada cache spreadsheet lokal.`,
+      });
+    } catch {
+      onNotice({ type: 'error', text: 'Gagal menghubungi server saat menyimpan HER Semester.' });
+    } finally {
+      setSavingHer(false);
+    }
+  }
 
   async function handleExportExcel() {
     if (filteredStudents.length === 0) {
@@ -703,10 +772,15 @@ export function HerSemesterTab({
 
                       <td className="px-4 py-3 text-right">
                         <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
-                          <span className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-medium text-slate-500">
-                            <Lock className="h-3 w-3" />
-                            <span>Read-Only</span>
-                          </span>
+                          <button
+                            type="button"
+                            onClick={() => openEditHer(student)}
+                            title="Edit Data HER Semester"
+                            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:border-teal-600 hover:text-teal-700"
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                            <span>Edit</span>
+                          </button>
 
                           <button
                             type="button"
@@ -794,7 +868,91 @@ export function HerSemesterTab({
         )}
       </div>
 
-      {/* Read-Only Spreadsheet: Edit HER dinonaktifkan */}
+      {/* Edit HER Semester Modal (Read-Write Khusus Admin) */}
+      {editingStudent && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs"
+          onClick={() => !savingHer && setEditingStudent(null)}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="text-base font-semibold text-slate-900">Edit HER Semester</h3>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  {editingStudent.nama} · {editingStudent.kelas} ·{' '}
+                  <span className="font-mono">{editingStudent.bsi}</span>
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingStudent(null)}
+                disabled={savingHer}
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveHer} className="mt-4 space-y-3">
+              <div>
+                <label className="block text-xs font-medium text-slate-700">Status HER</label>
+                <input
+                  type="text"
+                  maxLength={40}
+                  value={editSudahHer}
+                  onChange={(e) => setEditSudahHer(e.target.value)}
+                  placeholder="Contoh: Sudah HER"
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-xs text-slate-900 focus:border-teal-700 focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700">Nominal HER Kelas</label>
+                <input
+                  type="text"
+                  maxLength={40}
+                  value={editHerKelas}
+                  onChange={(e) => setEditHerKelas(e.target.value)}
+                  placeholder="Contoh: 4,020,000"
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-xs text-slate-900 focus:border-teal-700 focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700">HER Naik Kelas</label>
+                <input
+                  type="text"
+                  maxLength={40}
+                  value={editHerNaikKelas}
+                  onChange={(e) => setEditHerNaikKelas(e.target.value)}
+                  placeholder="Contoh: Sudah"
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-xs text-slate-900 focus:border-teal-700 focus:outline-none"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setEditingStudent(null)}
+                  disabled={savingHer}
+                  className="rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingHer}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-teal-700 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-60"
+                >
+                  <Save className="h-3.5 w-3.5" />
+                  <span>{savingHer ? 'Menyimpan...' : 'Simpan HER'}</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* Boarding Pass Preview & JPEG Download Modal */}
       <HerBoardingPassModal

@@ -438,7 +438,7 @@ export interface LaporanTransaksiRow {
   kelas: string;
   label: string;
   nominalRp: number;
-  source: 'Transaksi' | 'Sheet1' | 'Manual';
+  source: 'BSI' | 'Sheet1' | 'Manual';
   status: string;
   type: TransaksiType;
   category: string;

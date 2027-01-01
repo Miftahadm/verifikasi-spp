@@ -25,6 +25,10 @@ import {
   getLastSyncedAt,
   isGoogleSheetsConfigured,
 } from './sheetsService.ts';
+import {
+  getManualSaldoBsiFallback,
+  listManualTransaksi,
+} from './transaksiTerbaruService.ts';
 
 /**
  * Defensively parses Indonesian currency strings (e.g., "Rp 7,000,000", "-1,000,000", "280500").
@@ -41,7 +45,18 @@ export function parseRupiahValue(raw: string | undefined | null): number {
     return 0;
   }
   const isNegative = trimmed.startsWith('-') || (trimmed.startsWith('(') && trimmed.endsWith(')'));
-  const digitsOnly = trimmed.replace(/[^0-9]/g, '');
+  // Strip currency prefix (Rp/IDR) and formatting characters; reject strings with descriptive text
+  // (e.g. "TA.2026/2027 (12) - Juli 2026") so embedded years aren't concatenated into fake trillions.
+  const withoutCurrencyPrefix = trimmed
+    .replace(/^\(\s*/, '')
+    .replace(/\s*\)$/, '')
+    .replace(/^[-+]\s*/, '')
+    .replace(/^(rp|idr)\.?\s*/i, '')
+    .trim();
+  if (/[a-zA-Z/]/.test(withoutCurrencyPrefix)) {
+    return 0;
+  }
+  const digitsOnly = withoutCurrencyPrefix.replace(/[^0-9]/g, '');
   if (!digitsOnly) return 0;
   const num = Number(digitsOnly);
   if (!Number.isFinite(num)) return 0;
@@ -135,7 +150,7 @@ function inferIncomeCategory(text: string): string {
 }
 
 /**
- * Extracts the latest valid numeric Saldo Terkini from Column J (0-based index 9) of the BSI sheet.
+ * Extracts Saldo Terkini directly from Column J, Row 2 (BSI!J2, 0-based [1][9]) of the BSI sheet.
  */
 export function extractBsiColJSaldo(matrix: string[][] | null | undefined): {
   saldoTerkiniColJ: number | null;
@@ -143,7 +158,7 @@ export function extractBsiColJSaldo(matrix: string[][] | null | undefined): {
   saldoTerkiniColJCell: string;
   saldoTerkiniColJHeader: string;
 } {
-  if (!matrix || matrix.length === 0) {
+  if (!matrix || matrix.length < 2) {
     return {
       saldoTerkiniColJ: null,
       saldoTerkiniColJRaw: '',
@@ -152,21 +167,26 @@ export function extractBsiColJSaldo(matrix: string[][] | null | undefined): {
     };
   }
   const COL_J_INDEX = 9;
+  const ROW_2_INDEX = 1;
   const headerRaw = String(matrix[0]?.[COL_J_INDEX] ?? '').trim();
+  const raw = String(matrix[ROW_2_INDEX]?.[COL_J_INDEX] ?? '').trim();
 
-  // Scan from bottom up to get the most recent (latest) populated balance in Column J
-  for (let r = matrix.length - 1; r >= 1; r--) {
-    const raw = String(matrix[r]?.[COL_J_INDEX] ?? '').trim();
-    if (!raw || raw === '-' || /#(VALUE|REF|N\/A|DIV\/0|NAME|NUM)!?/i.test(raw)) continue;
-    const hasDigits = /[0-9]/.test(raw);
-    if (!hasDigits) continue;
-    const value = parseRupiahValue(raw);
-    return {
-      saldoTerkiniColJ: value,
-      saldoTerkiniColJRaw: raw,
-      saldoTerkiniColJCell: `BSI!J${r + 1}`,
-      saldoTerkiniColJHeader: headerRaw || 'Kolom J',
-    };
+  if (
+    raw &&
+    raw !== '-' &&
+    !/#(VALUE|REF|N\/A|DIV\/0|NAME|NUM)!?/i.test(raw) &&
+    /[0-9]/.test(raw)
+  ) {
+    const cleanedLetters = raw.replace(/\b(rp|idr)\b/gi, '');
+    if (!/[a-zA-Z/]/.test(cleanedLetters)) {
+      const value = parseRupiahValue(raw);
+      return {
+        saldoTerkiniColJ: value,
+        saldoTerkiniColJRaw: raw,
+        saldoTerkiniColJCell: 'BSI!J2',
+        saldoTerkiniColJHeader: headerRaw || 'Kolom J',
+      };
+    }
   }
 
   return {
@@ -175,6 +195,13 @@ export function extractBsiColJSaldo(matrix: string[][] | null | undefined): {
     saldoTerkiniColJCell: '',
     saldoTerkiniColJHeader: headerRaw || 'Kolom J',
   };
+}
+
+function hasTransactionColumns(matrix: string[][] | null | undefined): boolean {
+  if (!matrix || matrix.length <= 1) return false;
+  const headers = matrix[0].map((h) => String(h ?? '').trim().toUpperCase());
+  const keys = ['DEBET', 'DEBIT', 'KELUAR', 'PENGELUARAN', 'KREDIT', 'CREDIT', 'MASUK', 'PEMASUKAN', 'NOMINAL', 'JUMLAH', 'AMOUNT'];
+  return headers.some((h) => keys.some((k) => h.includes(k)));
 }
 
 function parseLiveTransaksiRows(matrix: string[][]): LaporanTransaksiRow[] {
@@ -248,7 +275,7 @@ function parseLiveTransaksiRows(matrix: string[][]): LaporanTransaksiRow[] {
       kelas,
       label,
       nominalRp,
-      source: 'Transaksi',
+      source: 'BSI',
       status,
       type,
       category,
@@ -480,9 +507,30 @@ export async function buildLaporanTerkini(forceRefresh = false): Promise<Laporan
 
   derivedTransactions.sort((a, b) => b.date.localeCompare(a.date) || a.nama.localeCompare(b.nama));
 
-  const liveTransaksiRows = liveTransaksiMatrix ? parseLiveTransaksiRows(liveTransaksiMatrix) : [];
+  const liveBsiTxMatrix = hasTransactionColumns(liveBsiMatrix) ? liveBsiMatrix : null;
+  const liveTxSourceMatrix = liveBsiTxMatrix ?? liveTransaksiMatrix;
+  const liveTransaksiRows = liveTxSourceMatrix ? parseLiveTransaksiRows(liveTxSourceMatrix) : [];
   const usingLiveTransaksi = liveTransaksiRows.length > 0;
-  const activeTransactions = (usingLiveTransaksi ? liveTransaksiRows : derivedTransactions).sort(
+  const manualTransactions = listManualTransaksi();
+  const manualRows: LaporanTransaksiRow[] = manualTransactions.map((item) => ({
+    id: item.id,
+    date: item.date,
+    rawDate: item.date,
+    bsi: item.bsi,
+    nama: item.nama,
+    kelas: item.kelas,
+    label: item.label,
+    nominalRp: item.nominalRp,
+    source: 'Manual',
+    status: item.status,
+    type: item.type,
+    category: item.category,
+    note: item.note,
+    editable: true,
+  }));
+  const manualSaldoColJFallback = getManualSaldoBsiFallback();
+  const baseTransactions = usingLiveTransaksi ? liveTransaksiRows : derivedTransactions;
+  const activeTransactions = [...manualRows, ...baseTransactions].sort(
     (a, b) => b.date.localeCompare(a.date) || a.nama.localeCompare(b.nama)
   );
 
@@ -548,8 +596,8 @@ export async function buildLaporanTerkini(forceRefresh = false): Promise<Laporan
       connected: usingLiveTransaksi,
       rowCount: activeTransactions.length,
       note: usingLiveTransaksi
-        ? 'Terhubung langsung ke tab "Transaksi" di Google Sheets.'
-        : 'CSV yang diunggah hanya berisi 1 sheet (Sheet1). Aktivitas transaksi di bawah diekstrak secara akurat dari tanggal bayar pada Sheet1; tab "Transaksi" otomatis aktif saat Google Sheets terhubung.',
+        ? 'Arus transaksi terhubung ke Google Sheets dan diberi label sumber "BSI".'
+        : 'CSV yang diunggah hanya berisi 1 sheet (Sheet1). Aktivitas pembayaran diekstrak dari tanggal bayar pada Sheet1; sumber transaksi "BSI" otomatis aktif saat Google Sheets terhubung.',
     },
     {
       name: 'BSI',
@@ -557,8 +605,8 @@ export async function buildLaporanTerkini(forceRefresh = false): Promise<Laporan
       connected: bsiSync.liveSheetConnected,
       rowCount: bsiSync.liveSheetConnected ? bsiSync.liveSheetRowCount : totalWithBsi,
       note: bsiSync.liveSheetConnected
-        ? 'Terhubung langsung ke tab "BSI" di Google Sheets.'
-        : 'CSV yang diunggah hanya berisi 1 sheet (Sheet1). Ringkasan rekening BSI/BSIVA & SiCashless dihitung dari Sheet1; tab "BSI" otomatis aktif saat Google Sheets terhubung.',
+        ? 'Terhubung langsung ke tab "BSI" di Google Sheets (Saldo Terkini membaca sel BSI!J2).'
+        : 'CSV yang diunggah hanya berisi 1 sheet (Sheet1). Sel J2 di Sheet1 berisi "01100984" (kolom "AKSES MSS", bukan saldo rekening bank), sehingga Saldo Terkini menggunakan Total Saldo Cashless dari Kolom AQ Sheet1 sampai tab "BSI" Google Sheets terhubung.',
     },
   ];
 
@@ -624,9 +672,9 @@ export async function buildLaporanTerkini(forceRefresh = false): Promise<Laporan
     monthlyBreakdown,
     classBreakdown,
     recentTransactions: activeTransactions.slice(0, 60),
-    transaksiTerbaru: activeTransactions.slice(0, 400),
-    manualTransactions: [],
-    manualSaldoColJFallback: null,
+    transaksiTerbaru: activeTransactions.slice(0, 5000),
+    manualTransactions,
+    manualSaldoColJFallback,
     totalDerivedTransactions: activeTransactions.length,
     bsiSync,
     topTunggakan: topTunggakanCandidates.slice(0, 25),

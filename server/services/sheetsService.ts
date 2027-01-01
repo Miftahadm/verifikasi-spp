@@ -178,21 +178,55 @@ function createSheetsClient() {
   const auth = new google.auth.JWT({
     email,
     key: privateKey,
-    scopes: ['https://www.googleapis.com/auth/spreadsheets.readonly'],
+    scopes: ['https://www.googleapis.com/auth/spreadsheets'],
   });
 
   return google.sheets({ version: 'v4', auth });
 }
 
-export const READ_ONLY_SPREADSHEET_ERROR =
-  'Mode Read-Only aktif: Perubahan data hanya dapat dilakukan langsung melalui file spreadsheet.';
-
-function createReadOnlyError(): Error & { statusCode: number } {
-  return Object.assign(new Error(READ_ONLY_SPREADSHEET_ERROR), { statusCode: 403 });
-}
-
 function getSheetRange(): string {
   return process.env.GOOGLE_SHEETS_RANGE?.trim() || 'Sheet1!A:AQ';
+}
+
+function getSheetTabPrefix(): string {
+  const range = getSheetRange();
+  const bangIdx = range.indexOf('!');
+  if (bangIdx > 0) {
+    return range.slice(0, bangIdx).trim();
+  }
+  return 'Sheet1';
+}
+
+function columnIndexToLetter(index: number): string {
+  let col = index + 1;
+  let letter = '';
+  while (col > 0) {
+    const rem = (col - 1) % 26;
+    letter = String.fromCharCode(65 + rem) + letter;
+    col = Math.floor((col - 1) / 26);
+  }
+  return letter;
+}
+
+function findStudentIndex(state: PersistedSheetState, bsiInput: string): number {
+  const normalized = normalizeBsi(bsiInput);
+  if (normalized.length < 4) return -1;
+  let idx = state.students.findIndex((s) => normalizeBsi(s.bsi) === normalized);
+  if (idx === -1) {
+    idx = state.students.findIndex((s) => s.rekBsiva && normalizeBsi(s.rekBsiva) === normalized);
+  }
+  if (idx === -1) {
+    const stripped = normalized.replace(/^0+/, '');
+    if (stripped.length >= 6) {
+      idx = state.students.findIndex((s) => normalizeBsi(s.bsi).replace(/^0+/, '') === stripped);
+    }
+  }
+  return idx;
+}
+
+function formatCellRange(tabName: string, colLetter: string, rowIndex: number): string {
+  const safeTab = tabName.replace(/^'|'$/g, '').replace(/'/g, "''");
+  return `'${safeTab}'!${colLetter}${rowIndex}`;
 }
 
 function loadLocalStoreOrCsv(): PersistedSheetState {
@@ -355,7 +389,7 @@ export async function fetchOptionalSheetValues(tabName: string): Promise<string[
     const safeTab = tabName.replace(/'/g, "''");
     const response = await sheets.spreadsheets.values.get({
       spreadsheetId,
-      range: `'${safeTab}'!A1:Z2000`,
+      range: `'${safeTab}'!A1:Z5000`,
     });
     const values = (response.data.values ?? []) as string[][];
     return values.length > 0 ? values : null;
@@ -420,17 +454,118 @@ export async function findStudentByBsi(rawQuery: string): Promise<WalsanSantriRe
 }
 
 export async function updateStudentPayments(
-  _bsiInput: string,
-  _updates: Partial<Record<SppTargetMonth, string>>
+  bsiInput: string,
+  updates: Partial<Record<SppTargetMonth, string>>
 ): Promise<SantriRecord> {
-  throw createReadOnlyError();
+  const state = await getSheetState(false);
+  const idx = findStudentIndex(state, bsiInput);
+  if (idx === -1) {
+    throw Object.assign(new Error('Data santri tidak ditemukan.'), { statusCode: 404 });
+  }
+
+  const student = state.students[idx];
+  const nextPayments: Record<SppTargetMonth, string> = { ...student.payments };
+  const sheetUpdates: Array<{ range: string; values: string[][] }> = [];
+  const tabName = getSheetTabPrefix();
+
+  for (const month of SPP_TARGET_MONTHS) {
+    if (!Object.prototype.hasOwnProperty.call(updates, month)) continue;
+    const rawVal = updates[month];
+    const cleanVal = typeof rawVal === 'string' ? rawVal.trim().slice(0, 40) : '';
+    nextPayments[month] = cleanVal;
+
+    const colIdx = state.colIndices[month];
+    if (typeof colIdx === 'number' && colIdx >= 0) {
+      sheetUpdates.push({
+        range: formatCellRange(tabName, columnIndexToLetter(colIdx), student.rowIndex),
+        values: [[cleanVal]],
+      });
+    }
+  }
+
+  if (isGoogleSheetsConfigured() && sheetUpdates.length > 0) {
+    const spreadsheetId = process.env.GOOGLE_SHEETS_ID?.trim() || '';
+    const sheets = createSheetsClient();
+    await sheets.spreadsheets.values.batchUpdate({
+      spreadsheetId,
+      requestBody: {
+        valueInputOption: 'RAW',
+        data: sheetUpdates,
+      },
+    });
+  }
+
+  const updated: SantriRecord = {
+    ...student,
+    payments: nextPayments,
+  };
+  state.students[idx] = updated;
+  state.lastSyncedAt = new Date().toISOString();
+  saveLocalStore(state);
+  dataCache.set(CACHE_KEY_DATA, state, CACHE_TTL_MS);
+  dataCache.set(INDEX_CACHE_KEY, buildStudentIndexes(state.students), CACHE_TTL_MS);
+  dataCache.invalidate(CACHE_KEY_STATS);
+  return updated;
 }
 
 export async function updateStudentHer(
-  _bsiInput: string,
-  _updates: HerUpdatePayload
+  bsiInput: string,
+  updates: HerUpdatePayload
 ): Promise<SantriRecord> {
-  throw createReadOnlyError();
+  const state = await getSheetState(false);
+  const idx = findStudentIndex(state, bsiInput);
+  if (idx === -1) {
+    throw Object.assign(new Error('Data santri tidak ditemukan.'), { statusCode: 404 });
+  }
+
+  const student = state.students[idx];
+  const updated: SantriRecord = { ...student };
+  const sheetUpdates: Array<{ range: string; values: string[][] }> = [];
+  const tabName = getSheetTabPrefix();
+
+  const applyField = (
+    field: 'herKelas' | 'sudahHer' | 'herNaikKelas',
+    colKeys: string[],
+    maxLen: number
+  ) => {
+    if (typeof updates[field] !== 'string') return;
+    const cleanVal = updates[field]!.trim().slice(0, maxLen);
+    updated[field] = cleanVal;
+
+    const colIdx = colKeys
+      .map((k) => state.colIndices[k])
+      .find((v): v is number => typeof v === 'number' && v >= 0);
+    if (colIdx !== undefined) {
+      sheetUpdates.push({
+        range: formatCellRange(tabName, columnIndexToLetter(colIdx), student.rowIndex),
+        values: [[cleanVal]],
+      });
+    }
+  };
+
+  applyField('herKelas', ['herKelas', 'HER KELAS'], 40);
+  applyField('sudahHer', ['sudahHer', 'SUDAH HER'], 40);
+  applyField('herNaikKelas', ['herNaikKelas', 'HER NAIK KELAS'], 40);
+
+  if (isGoogleSheetsConfigured() && sheetUpdates.length > 0) {
+    const spreadsheetId = process.env.GOOGLE_SHEETS_ID?.trim() || '';
+    const sheets = createSheetsClient();
+    await sheets.spreadsheets.values.batchUpdate({
+      spreadsheetId,
+      requestBody: {
+        valueInputOption: 'RAW',
+        data: sheetUpdates,
+      },
+    });
+  }
+
+  state.students[idx] = updated;
+  state.lastSyncedAt = new Date().toISOString();
+  saveLocalStore(state);
+  dataCache.set(CACHE_KEY_DATA, state, CACHE_TTL_MS);
+  dataCache.set(INDEX_CACHE_KEY, buildStudentIndexes(state.students), CACHE_TTL_MS);
+  dataCache.invalidate(CACHE_KEY_STATS);
+  return updated;
 }
 
 export async function getAdminStats(): Promise<AdminStatsSummary> {

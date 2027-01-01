@@ -38,8 +38,15 @@ import {
   getAllStudents,
   getLastSyncedAt,
   isGoogleSheetsConfigured,
-  READ_ONLY_SPREADSHEET_ERROR,
+  updateStudentHer,
+  updateStudentPayments,
 } from './services/sheetsService.ts';
+import {
+  createManualTransaksi,
+  deleteManualTransaksi,
+  setManualSaldoBsiFallback,
+  updateManualTransaksi,
+} from './services/transaksiTerbaruService.ts';
 
 export function createApp() {
   const app = express();
@@ -598,18 +605,56 @@ export function createApp() {
     }
   });
 
-  app.patch('/api/admin/students/:bsi/payments', requireAdminAuth, (_req, res) => {
-    res.status(403).json({
-      error: `${READ_ONLY_SPREADSHEET_ERROR} (Data SPP)`,
-      readOnly: true,
-    });
+  app.patch('/api/admin/students/:bsi/payments', requireAdminAuth, async (req, res, next) => {
+    try {
+      const bsi = String(req.params.bsi || '').trim();
+      if (!isValidBsiParam(bsi)) {
+        res.status(400).json({ error: 'Nomor BSI tidak valid.' });
+        return;
+      }
+      const payments = req.body?.payments;
+      if (!payments || typeof payments !== 'object' || Array.isArray(payments)) {
+        res.status(400).json({ error: 'Data pembayaran SPP tidak valid.' });
+        return;
+      }
+      const student = await updateStudentPayments(bsi, payments);
+      const stats = await getAdminStats();
+      res.json({
+        student,
+        stats,
+        syncedTo: isGoogleSheetsConfigured() ? 'google-sheets' : 'local-cache',
+      });
+    } catch (err) {
+      next(err);
+    }
   });
 
-  app.patch('/api/admin/students/:bsi/her', requireAdminAuth, (_req, res) => {
-    res.status(403).json({
-      error: `${READ_ONLY_SPREADSHEET_ERROR} (Data HER Semester)`,
-      readOnly: true,
-    });
+  app.patch('/api/admin/students/:bsi/her', requireAdminAuth, async (req, res, next) => {
+    try {
+      const bsi = String(req.params.bsi || '').trim();
+      if (!isValidBsiParam(bsi)) {
+        res.status(400).json({ error: 'Nomor BSI tidak valid.' });
+        return;
+      }
+      const body = req.body;
+      if (!body || typeof body !== 'object' || Array.isArray(body)) {
+        res.status(400).json({ error: 'Data HER Semester tidak valid.' });
+        return;
+      }
+      const student = await updateStudentHer(bsi, {
+        herKelas: typeof body.herKelas === 'string' ? body.herKelas : undefined,
+        sudahHer: typeof body.sudahHer === 'string' ? body.sudahHer : undefined,
+        herNaikKelas: typeof body.herNaikKelas === 'string' ? body.herNaikKelas : undefined,
+      });
+      const stats = await getAdminStats();
+      res.json({
+        student,
+        stats,
+        syncedTo: isGoogleSheetsConfigured() ? 'google-sheets' : 'local-cache',
+      });
+    } catch (err) {
+      next(err);
+    }
   });
 
   app.post('/api/admin/sync', requireAdminAuth, async (_req, res, next) => {
@@ -639,32 +684,40 @@ export function createApp() {
     }
   });
 
-  app.post('/api/admin/laporan-terkini/transaksi', requireAdminAuth, (_req, res) => {
-    res.status(403).json({
-      error: `${READ_ONLY_SPREADSHEET_ERROR} (Transaksi Terbaru)`,
-      readOnly: true,
-    });
+  app.post('/api/admin/laporan-terkini/transaksi', requireAdminAuth, (req, res) => {
+    const result = createManualTransaksi(req.body ?? {});
+    if (!result.ok) {
+      res.status(400).json({ error: result.error });
+      return;
+    }
+    res.status(201).json({ item: result.item });
   });
 
-  app.put('/api/admin/laporan-terkini/transaksi/:id', requireAdminAuth, (_req, res) => {
-    res.status(403).json({
-      error: `${READ_ONLY_SPREADSHEET_ERROR} (Transaksi Terbaru)`,
-      readOnly: true,
-    });
+  app.put('/api/admin/laporan-terkini/transaksi/:id', requireAdminAuth, (req, res) => {
+    const result = updateManualTransaksi(String(req.params.id || ''), req.body ?? {});
+    if (!result.ok) {
+      res.status(result.statusCode).json({ error: result.error });
+      return;
+    }
+    res.json({ item: result.item });
   });
 
-  app.delete('/api/admin/laporan-terkini/transaksi/:id', requireAdminAuth, (_req, res) => {
-    res.status(403).json({
-      error: `${READ_ONLY_SPREADSHEET_ERROR} (Transaksi Terbaru)`,
-      readOnly: true,
-    });
+  app.delete('/api/admin/laporan-terkini/transaksi/:id', requireAdminAuth, (req, res) => {
+    const result = deleteManualTransaksi(String(req.params.id || ''));
+    if (!result.ok) {
+      res.status(result.statusCode).json({ error: result.error });
+      return;
+    }
+    res.json({ deleted: true });
   });
 
-  app.put('/api/admin/laporan-terkini/saldo-bsi', requireAdminAuth, (_req, res) => {
-    res.status(403).json({
-      error: `${READ_ONLY_SPREADSHEET_ERROR} (Saldo Terkini BSI Kolom J)`,
-      readOnly: true,
-    });
+  app.put('/api/admin/laporan-terkini/saldo-bsi', requireAdminAuth, (req, res) => {
+    const result = setManualSaldoBsiFallback(req.body?.amountRp, req.body?.note);
+    if (!result.ok) {
+      res.status(400).json({ error: result.error });
+      return;
+    }
+    res.json({ saldoBsiFallback: result.saldoBsiFallback });
   });
 
   app.put('/api/admin/config', requireAdminAuth, (req, res, next) => {

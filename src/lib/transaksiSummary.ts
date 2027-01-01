@@ -19,6 +19,8 @@ export interface TransaksiSummaryResult {
   pengeluaranCount: number;
   netCashflowRp: number;
   expenseRatioPercent: number;
+  bsiPengeluaranTotalRp: number;
+  bsiPengeluaranCount: number;
   pengeluaranByCategory: CategorySummaryItem[];
   pemasukanByCategory: CategorySummaryItem[];
   statusCode: FinancialStatusCode;
@@ -29,7 +31,7 @@ export interface TransaksiSummaryResult {
   santriNunggakCount: number;
   netTunggakanRp: number;
   saldoTerkiniRp: number | null;
-  saldoTerkiniSource: 'live-bsi-col-j' | 'manual-fallback' | 'not-connected';
+  saldoTerkiniSource: 'live-bsi-col-j' | 'manual-fallback' | 'sheet1-cashless-fallback' | 'not-connected';
   saldoTerkiniLabel: string;
   saldoTerkiniCellRef: string;
   rows: LaporanTransaksiRow[];
@@ -42,13 +44,16 @@ export function formatRupiahClient(amount: number): string {
 
 export function computeTransaksiSummary(
   rows: LaporanTransaksiRow[],
-  report: Pick<LaporanTerkiniResponse, 'summary' | 'bsiSync' | 'manualSaldoColJFallback'>,
+  report: Pick<LaporanTerkiniResponse, 'summary' | 'bsiSync' | 'manualSaldoColJFallback'> &
+    Partial<Pick<LaporanTerkiniResponse, 'activeSeedName' | 'dataSource'>>,
   filterLabel: string
 ): TransaksiSummaryResult {
   let pemasukanTotalRp = 0;
   let pemasukanCount = 0;
   let pengeluaranTotalRp = 0;
   let pengeluaranCount = 0;
+  let bsiPengeluaranTotalRp = 0;
+  let bsiPengeluaranCount = 0;
 
   const expenseMap = new Map<string, { amountRp: number; count: number }>();
   const incomeMap = new Map<string, { amountRp: number; count: number }>();
@@ -60,10 +65,15 @@ export function computeTransaksiSummary(
     if (row.type === 'pengeluaran') {
       pengeluaranTotalRp += amount;
       pengeluaranCount++;
-      const prev = expenseMap.get(cat) ?? { amountRp: 0, count: 0 };
-      prev.amountRp += amount;
-      prev.count++;
-      expenseMap.set(cat, prev);
+      // Kategorisasi Pengeluaran (Tertinggi ke Terendah) otomatis hanya mengambil dari sumber sheet "BSI"
+      if (row.source === 'BSI') {
+        bsiPengeluaranTotalRp += amount;
+        bsiPengeluaranCount++;
+        const prev = expenseMap.get(cat) ?? { amountRp: 0, count: 0 };
+        prev.amountRp += amount;
+        prev.count++;
+        expenseMap.set(cat, prev);
+      }
     } else {
       pemasukanTotalRp += amount;
       pemasukanCount++;
@@ -80,7 +90,7 @@ export function computeTransaksiSummary(
       amountRp: v.amountRp,
       count: v.count,
       percentage:
-        pengeluaranTotalRp > 0 ? Math.round((v.amountRp / pengeluaranTotalRp) * 1000) / 10 : 0,
+        bsiPengeluaranTotalRp > 0 ? Math.round((v.amountRp / bsiPengeluaranTotalRp) * 1000) / 10 : 0,
     }))
     .sort((a, b) => b.amountRp - a.amountRp || b.count - a.count);
 
@@ -106,22 +116,33 @@ export function computeTransaksiSummary(
   const santriNunggakCount = report.summary.santriNunggakCount;
   const netTunggakanRp = report.summary.netTunggakanRp;
 
-  // Saldo Terkini prioritizes live Column J from sheet "BSI"
+  // Saldo Terkini prioritizes live Column J from sheet "BSI", then manual override,
+  // then real Saldo Cashless nominal from Sheet1 so single-sheet CSV always displays spreadsheet data
   let saldoTerkiniRp: number | null = null;
   let saldoTerkiniSource: TransaksiSummaryResult['saldoTerkiniSource'] = 'not-connected';
-  let saldoTerkiniLabel = 'Menunggu koneksi Sheet "BSI" (Kolom J)';
+  let saldoTerkiniLabel = 'Sheet1 belum memuat nominal saldo';
   let saldoTerkiniCellRef = '';
+
+  const activeSpreadsheetLabel =
+    report.dataSource === 'google-sheets'
+      ? 'Google Sheets (Live)'
+      : report.activeSeedName || 'BAYAR_SPP_c5a22202';
 
   if (report.bsiSync.saldoTerkiniColJ !== null) {
     saldoTerkiniRp = report.bsiSync.saldoTerkiniColJ;
     saldoTerkiniSource = 'live-bsi-col-j';
-    saldoTerkiniLabel = `Live Sheet "BSI" (${report.bsiSync.saldoTerkiniColJHeader || 'Kolom J'})`;
+    saldoTerkiniLabel = `Live Sheet "BSI" baris ke-2 (${report.bsiSync.saldoTerkiniColJHeader || 'Kolom J'})`;
     saldoTerkiniCellRef = report.bsiSync.saldoTerkiniColJCell;
   } else if (report.manualSaldoColJFallback) {
     saldoTerkiniRp = report.manualSaldoColJFallback.amountRp;
     saldoTerkiniSource = 'manual-fallback';
-    saldoTerkiniLabel = report.manualSaldoColJFallback.note || 'Referensi manual Kolom J BSI';
+    saldoTerkiniLabel = report.manualSaldoColJFallback.note || 'Referensi manual BSI!J2';
     saldoTerkiniCellRef = 'Manual';
+  } else if (report.summary.totalSaldoCashlessRp > 0 || report.bsiSync.totalSaldoCashlessRp > 0) {
+    saldoTerkiniRp = report.bsiSync.totalSaldoCashlessRp || report.summary.totalSaldoCashlessRp;
+    saldoTerkiniSource = 'sheet1-cashless-fallback';
+    saldoTerkiniLabel = `Total Saldo Cashless ${activeSpreadsheetLabel} (J2 Sheet1 = AKSES MSS)`;
+    saldoTerkiniCellRef = 'Sheet1!AQ';
   }
 
   // Status Keuangan classification
@@ -153,9 +174,14 @@ export function computeTransaksiSummary(
   } else if (netCashflowRp > 0) {
     statusCode = 'surplus-sehat';
     statusLabel = 'Surplus Sehat';
-    statusDescription = `Arus kas positif ${formatRupiahClient(
-      netCashflowRp
-    )} dengan rasio pengeluaran ${expenseRatioPercent.toFixed(1)}% dari total pemasukan.`;
+    statusDescription =
+      pengeluaranCount === 0
+        ? `Pemasukan tercatat ${formatRupiahClient(
+            pemasukanTotalRp
+          )} dari ${activeSpreadsheetLabel} tanpa baris pengeluaran tercatat pada filter ini (Sheet1 CSV hanya memuat data pembayaran SPP).`
+        : `Arus kas positif ${formatRupiahClient(
+            netCashflowRp
+          )} dengan rasio pengeluaran ${expenseRatioPercent.toFixed(1)}% dari total pemasukan (${activeSpreadsheetLabel}).`;
   }
 
   // Actionable, data-driven recommendations in Indonesian
@@ -172,21 +198,21 @@ export function computeTransaksiSummary(
   if (pengeluaranByCategory.length > 0) {
     const topExp = pengeluaranByCategory[0];
     rekomendasiLangkah.push(
-      `Pos pengeluaran tertinggi adalah "${topExp.category}" sebesar ${formatRupiahClient(
+      `Pos pengeluaran tertinggi (sumber sheet "BSI") adalah "${topExp.category}" sebesar ${formatRupiahClient(
         topExp.amountRp
-      )} (${topExp.percentage.toFixed(1)}% dari total pengeluaran). Lakukan tinjauan efisiensi/anggaran pada pos ini terlebih dahulu.`
+      )} (${topExp.percentage.toFixed(1)}% dari total pengeluaran BSI). Lakukan tinjauan efisiensi/anggaran pada pos ini terlebih dahulu.`
     );
     if (pengeluaranByCategory.length >= 2) {
       const secondExp = pengeluaranByCategory[1];
       rekomendasiLangkah.push(
-        `Pos terbesar kedua adalah "${secondExp.category}" (${formatRupiahClient(
+        `Pos terbesar kedua (sheet "BSI") adalah "${secondExp.category}" (${formatRupiahClient(
           secondExp.amountRp
         )} · ${secondExp.percentage.toFixed(1)}%). Bandingkan realisasi kedua pos teratas dengan rencana anggaran bulanan.`
       );
     }
   } else {
     rekomendasiLangkah.push(
-      'Belum ada data pengeluaran pada filter aktif. Gunakan tombol "+ Tambah Transaksi" untuk mencatat pos operasional agar analisis beban tertinggi muncul otomatis.'
+      `Belum ada baris pengeluaran bersumber dari sheet "BSI" pada filter aktif (Rp 0). Hubungkan tab "BSI" di Google Sheets agar kategorisasi beban tertinggi ke terendah terisi otomatis.`
     );
   }
 
@@ -217,9 +243,15 @@ export function computeTransaksiSummary(
         )}) mencukupi arus kas berjalan; lakukan rekonsiliasi rutin terhadap mutasi masuk/keluar.`
       );
     }
+  } else if (saldoTerkiniSource === 'sheet1-cashless-fallback' && saldoTerkiniRp !== null) {
+    rekomendasiLangkah.push(
+      `Nominal ${formatRupiahClient(
+        saldoTerkiniRp
+      )} bersumber dari Total Saldo Cashless (${activeSpreadsheetLabel}, Sheet1 Kolom AQ) karena file CSV hanya mengekspor 1 sheet dan sel J2 di Sheet1 berisi "01100984" (kolom "AKSES MSS"). Hubungkan Google Sheets (sel BSI!J2) atau isi referensi manual agar saldo rekening BSI tampil persis.`
+    );
   } else if (saldoTerkiniSource === 'not-connected') {
     rekomendasiLangkah.push(
-      'Tab "BSI" (Kolom J) belum terhubung langsung ke Google Sheets. Hubungkan kredensial server atau masukkan referensi Saldo Terkini sementara agar proyeksi likuiditas lebih akurat.'
+      'Tab "BSI" (sel BSI!J2) belum terhubung langsung ke Google Sheets. Hubungkan kredensial server atau masukkan referensi Saldo Terkini sementara agar proyeksi likuiditas lebih akurat.'
     );
   }
 
@@ -232,6 +264,8 @@ export function computeTransaksiSummary(
     pengeluaranCount,
     netCashflowRp,
     expenseRatioPercent,
+    bsiPengeluaranTotalRp,
+    bsiPengeluaranCount,
     pengeluaranByCategory,
     pemasukanByCategory,
     statusCode,
@@ -375,7 +409,7 @@ export async function exportTransaksiSummaryXlsx(
     [null],
     [
       {
-        value: 'KATEGORISASI PENGELUARAN (TERTINGGI KE TERENDAH)',
+        value: 'KATEGORISASI PENGELUARAN BSI (TERTINGGI KE TERENDAH)',
         type: String,
         fontWeight: 'bold',
         textColor: '#FFFFFF',
@@ -397,7 +431,7 @@ export async function exportTransaksiSummaryXlsx(
           { value: cat.count, type: Number, borderStyle: 'thin' as const, borderColor: '#CBD5E1' },
           { value: `${cat.percentage.toFixed(1)}%`, type: String, borderStyle: 'thin' as const, borderColor: '#CBD5E1' },
         ])
-      : [[{ value: 'Tidak ada data pengeluaran pada filter aktif', type: String, columnSpan: 4 }]]),
+      : [[{ value: 'Tidak ada data pengeluaran bersumber dari sheet BSI pada filter aktif', type: String, columnSpan: 4 }]]),
     [null],
     [
       {
@@ -579,7 +613,7 @@ export async function exportTransaksiSummaryJpeg(
           : 'Belum Terhubung',
       sub: summary.saldoTerkiniCellRef
         ? `${summary.saldoTerkiniCellRef} · ${summary.saldoTerkiniLabel}`
-        : 'Menunggu koneksi Sheet BSI',
+        : 'Belum tersedia',
       color: '#0F766E',
     },
     {
@@ -634,12 +668,12 @@ export async function exportTransaksiSummaryJpeg(
 
   ctx.fillStyle = '#0F172A';
   ctx.font = '700 15px system-ui, -apple-system, sans-serif';
-  ctx.fillText('Kategorisasi Pengeluaran (Tertinggi ke Terendah)', pad + 20, y + 32);
+  ctx.fillText('Kategorisasi Pengeluaran Sheet BSI (Tertinggi ke Terendah)', pad + 20, y + 32);
 
   if (topCategories.length === 0) {
     ctx.fillStyle = '#64748B';
     ctx.font = '14px system-ui, -apple-system, sans-serif';
-    ctx.fillText('Belum ada data pengeluaran pada filter aktif.', pad + 20, y + 72);
+    ctx.fillText('Belum ada data pengeluaran bersumber dari sheet BSI pada filter aktif.', pad + 20, y + 72);
   } else {
     const maxAmt = Math.max(1, topCategories[0].amountRp);
     topCategories.forEach((cat, idx) => {
