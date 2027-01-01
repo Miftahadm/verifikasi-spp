@@ -16,6 +16,7 @@ import {
 } from './services/authService.ts';
 import { DEFAULT_APP_CONFIG, getAppConfig, updateAppConfig } from './services/configService.ts';
 import { countPaidTargetMonths, isBeasiswaStudent } from './services/csvParser.ts';
+import { buildLaporanTerkini } from './services/laporanService.ts';
 import {
   isSentryConfigured,
   isTelegramConfigured,
@@ -480,6 +481,16 @@ export function createApp() {
         lastSyncedAt,
         stats,
       });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  app.get('/api/admin/laporan-terkini', requireAdminAuth, async (req, res, next) => {
+    try {
+      const forceRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
+      const report = await buildLaporanTerkini(forceRefresh);
+      res.json(report);
     } catch (err) {
       next(err);
     }

@@ -14,6 +14,7 @@ import {
   Edit3,
   Eye,
   EyeOff,
+  FileBarChart2,
   KeyRound,
   LayoutGrid,
   LogOut,
@@ -65,6 +66,7 @@ import { AgendaCountdownCard } from './AgendaCountdownCard.tsx';
 import { BrandMark } from './BrandMark.tsx';
 import { GlassyNavTabs } from './GlassyNavTabs.tsx';
 import { HerSemesterTab } from './HerSemesterTab.tsx';
+import { LaporanTerkiniTab } from './LaporanTerkiniTab.tsx';
 import { WordRevealTitle } from './WordRevealTitle.tsx';
 
 interface AdminDashboardProps {
@@ -77,7 +79,7 @@ interface AdminDashboardProps {
   onLogout: () => void;
 }
 
-type AdminTab = 'students' | 'her' | 'portal' | 'appearance' | 'monitoring';
+type AdminTab = 'students' | 'laporan' | 'her' | 'portal' | 'appearance' | 'monitoring';
 
 const PAGE_SIZE = 25;
 
@@ -490,6 +492,7 @@ export function AdminDashboard({
       if (data.stats) {
         setStats(data.stats);
       }
+      setHerRefreshSignal((n) => n + 1);
       setEditingStudent(null);
       setNotice({
         type: 'success',
@@ -883,6 +886,7 @@ export function AdminDashboard({
           onChange={setActiveTab}
           items={[
             { id: 'students', label: 'Data & Input SPP (Jan–Jun)', icon: Database },
+            { id: 'laporan', label: 'Laporan Terkini', icon: FileBarChart2 },
             { id: 'her', label: 'HER Semester', icon: Plane },
             { id: 'portal', label: 'Portal Santri', icon: BookOpen },
             { id: 'appearance', label: 'Kustomisasi Tampilan', icon: LayoutGrid },
@@ -1210,7 +1214,17 @@ export function AdminDashboard({
         </section>
       )}
 
-      {/* TAB 2: HER SEMESTER MANAGEMENT & REPORTS */}
+      {/* TAB 2: LAPORAN TERKINI */}
+      {activeTab === 'laporan' && (
+        <LaporanTerkiniTab
+          token={token}
+          refreshSignal={herRefreshSignal}
+          onAuthExpired={onLogout}
+          onNotice={(nextNotice) => setNotice(nextNotice)}
+        />
+      )}
+
+      {/* TAB 3: HER SEMESTER MANAGEMENT & REPORTS */}
       {activeTab === 'her' && (
         <HerSemesterTab
           token={token}
@@ -1223,6 +1237,7 @@ export function AdminDashboard({
               prev.map((item) => (item.bsi === updatedStudent.bsi ? updatedStudent : item))
             );
             if (updatedStats) setStats(updatedStats);
+            setHerRefreshSignal((n) => n + 1);
           }}
           onNotice={(nextNotice) => setNotice(nextNotice)}
           onAuthExpired={onLogout}

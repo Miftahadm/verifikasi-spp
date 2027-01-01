@@ -48,7 +48,8 @@ describe('adm 2027 API Integration Tests (Walsan & Admin)', () => {
     expect(foundRes.status).toBe(200);
     expect(foundRes.body.student.nama).toBe('Farel Athalizz Calief');
     expect(foundRes.body.student.bsi).toBe('00220111120');
-    expect(foundRes.body.student.jumlahNunggak).toBe('-1,000,000');
+    expect(foundRes.body.student.jumlahNunggak).toBe('0');
+    expect(foundRes.body.student.nunggakBulanCount).toBe(0);
     expect(foundRes.body.student.sppSudahDibayarkanKet).toBe('Juli (7) - Januari');
     expect(foundRes.body.student.payments.JAN).toBe('2026/12/29');
     expect(foundRes.body.student.saldoCashless).toBe('280500');
@@ -518,5 +519,30 @@ describe('adm 2027 API Integration Tests (Walsan & Admin)', () => {
     expect(blockedValid.status).toBe(429);
     expect(blockedValid.body.locked).toBe(true);
     expect(blockedValid.body.error).toBe("Mohon ma'af, ini hanya untuk Admin. Terima kasih");
+  });
+
+  it('protects and returns realtime Laporan Terkini financial summary from BAYAR_SPP_c5a22202', async () => {
+    const unauthRes = await request(app).get('/api/admin/laporan-terkini');
+    expect(unauthRes.status).toBe(401);
+
+    const reportRes = await request(app)
+      .get('/api/admin/laporan-terkini?refresh=1')
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(reportRes.status).toBe(200);
+    expect(reportRes.body.activeSeedName).toBe('BAYAR_SPP_c5a22202');
+    expect(reportRes.body.summary.totalStudents).toBeGreaterThan(400);
+    expect(reportRes.body.summary.totalAkumulasiSppRp).toBeGreaterThan(0);
+    expect(reportRes.body.summary.totalTunggakanRp).toBeGreaterThan(0);
+    expect(reportRes.body.summary.totalSaldoCashlessRp).toBeGreaterThan(0);
+    expect(reportRes.body.monthlyBreakdown).toHaveLength(12);
+    expect(reportRes.body.classBreakdown.length).toBeGreaterThan(10);
+    expect(reportRes.body.sheets.map((s: { name: string }) => s.name)).toEqual([
+      'Sheet1',
+      'Transaksi',
+      'BSI',
+    ]);
+    expect(reportRes.body.recentTransactions.length).toBeGreaterThan(0);
+    expect(reportRes.body.topTunggakan.length).toBeGreaterThan(0);
+    expect(reportRes.headers['cache-control']).toBe('private, no-store');
   });
 });

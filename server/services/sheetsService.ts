@@ -43,6 +43,7 @@ interface PersistedSheetState {
   students: SantriRecord[];
   lastSyncedAt: string;
   seedFile?: string;
+  seedMtimeMs?: number;
 }
 
 const INDEX_CACHE_KEY = 'sheets:indexes';
@@ -97,10 +98,18 @@ function getStoreFile(): string {
   return path.join(getDataDir(), 'spp-store.json');
 }
 
-const CSV_SEED_FILE = 'BAYAR_SPP_3ec902b8';
+export const CSV_SEED_FILE = 'BAYAR_SPP_c5a22202';
 
 function getCsvSeedPath(): string {
   return path.resolve(process.cwd(), 'public', 'assets', 'aistudio', CSV_SEED_FILE);
+}
+
+function getCsvMtimeMs(): number | undefined {
+  try {
+    return fs.statSync(getCsvSeedPath()).mtimeMs;
+  } catch {
+    return undefined;
+  }
 }
 
 export function normalizePrivateKey(rawKey: string | undefined): string | null {
@@ -192,13 +201,18 @@ function getSheetTabPrefix(): string {
 
 function loadLocalStoreOrCsv(): PersistedSheetState {
   const storeFile = getStoreFile();
+  const currentCsvMtime = !isGoogleSheetsConfigured() ? getCsvMtimeMs() : undefined;
+
   if (fs.existsSync(storeFile)) {
     try {
       const raw = fs.readFileSync(storeFile, 'utf-8');
       const parsed = JSON.parse(raw) as PersistedSheetState;
       const hasValidSeed = isGoogleSheetsConfigured()
         ? parsed.seedFile === 'google-sheets' || !parsed.seedFile
-        : parsed.seedFile === CSV_SEED_FILE;
+        : parsed.seedFile === CSV_SEED_FILE &&
+          (parsed.seedMtimeMs === undefined ||
+            currentCsvMtime === undefined ||
+            parsed.seedMtimeMs === currentCsvMtime);
       if (
         hasValidSeed &&
         Array.isArray(parsed.students) &&
@@ -228,6 +242,7 @@ function loadLocalStoreOrCsv(): PersistedSheetState {
     students: parsed.students,
     lastSyncedAt: new Date().toISOString(),
     seedFile: CSV_SEED_FILE,
+    seedMtimeMs: currentCsvMtime,
   };
 
   saveLocalStore(state);
@@ -324,6 +339,33 @@ export async function getAllStudents(forceRefresh = false): Promise<SantriRecord
 export async function getLastSyncedAt(): Promise<string | null> {
   const state = await getSheetState(false);
   return state.lastSyncedAt;
+}
+
+export function getActiveSeedName(): string {
+  return isGoogleSheetsConfigured() ? 'Google Sheets (Live)' : CSV_SEED_FILE;
+}
+
+export async function fetchOptionalSheetValues(tabName: string): Promise<string[][] | null> {
+  if (!isGoogleSheetsConfigured()) {
+    return null;
+  }
+  const spreadsheetId = process.env.GOOGLE_SHEETS_ID?.trim();
+  if (!spreadsheetId) {
+    return null;
+  }
+
+  try {
+    const sheets = createSheetsClient();
+    const safeTab = tabName.replace(/'/g, "''");
+    const response = await sheets.spreadsheets.values.get({
+      spreadsheetId,
+      range: `'${safeTab}'!A1:Z2000`,
+    });
+    const values = (response.data.values ?? []) as string[][];
+    return values.length > 0 ? values : null;
+  } catch {
+    return null;
+  }
 }
 
 export async function findStudentByBsi(rawQuery: string): Promise<WalsanSantriResult | null> {

@@ -13,6 +13,7 @@ import {
   parseMatrixToRecords,
 } from '../../server/services/csvParser.ts';
 
+import { normalizeSheetDate, parseRupiahValue } from '../../server/services/laporanService.ts';
 import { formatJumlahNunggakDisplay } from '../../src/lib/sppDisplay.ts';
 
 describe('Google Sheets & CSV Parser Unit Tests', () => {
@@ -39,7 +40,7 @@ describe('Google Sheets & CSV Parser Unit Tests', () => {
   });
 
   it('parses the full production SPP CSV dataset without trailing empty rows', () => {
-    const csvPath = path.resolve(process.cwd(), 'public', 'assets', 'aistudio', 'BAYAR_SPP_3ec902b8');
+    const csvPath = path.resolve(process.cwd(), 'public', 'assets', 'aistudio', 'BAYAR_SPP_c5a22202');
     const content = fs.readFileSync(csvPath, 'utf-8');
     const matrix = parseCsvMatrix(content);
     const parsed = parseMatrixToRecords(matrix);
@@ -50,6 +51,8 @@ describe('Google Sheets & CSV Parser Unit Tests', () => {
     expect(farel).toBeDefined();
     expect(farel?.nama).toBe('Farel Athalizz Calief');
     expect(farel?.kelas).toBe('VII A Ikhwan');
+    expect(farel?.jumlahNunggak).toBe('0');
+    expect(farel?.nunggakBulanCount).toBe(0);
     expect(farel?.payments.JAN).toBe('2026/12/29');
     expect(farel?.saldoCashless).toBe('280500');
     expect(farel?.siCashless).toBe('01100984');
@@ -139,5 +142,22 @@ describe('Google Sheets & CSV Parser Unit Tests', () => {
       value: '0',
       isAdvanceCredit: false,
     });
+  });
+
+  it('parses Rupiah values and mixed spreadsheet dates defensively for Laporan Terkini', () => {
+    expect(parseRupiahValue('Rp 7,000,000')).toBe(7000000);
+    expect(parseRupiahValue('-1,000,000')).toBe(-1000000);
+    expect(parseRupiahValue('#VALUE!')).toBe(0);
+    expect(parseRupiahValue('LILLAH')).toBe(0);
+    expect(parseRupiahValue('280500')).toBe(280500);
+
+    expect(normalizeSheetDate('2026.08.03')).toBe('2026-08-03');
+    expect(normalizeSheetDate('2026/12/29')).toBe('2026-12-29');
+    expect(normalizeSheetDate('2027/1/1')).toBe('2027-01-01');
+    expect(normalizeSheetDate('2026.11..02')).toBe('2026-11-02');
+    expect(normalizeSheetDate('Bu Haji 2026/11/29')).toBe('2026-11-29');
+    expect(normalizeSheetDate('12/11')).toBe('2026-12-11');
+    expect(normalizeSheetDate('yatim')).toBeNull();
+    expect(normalizeSheetDate('9,000,000')).toBeNull();
   });
 });

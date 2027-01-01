@@ -298,3 +298,123 @@ export interface SantriPortalProfile {
   dailySchedule: DailyScheduleSession[];
   updatedAt: string;
 }
+
+export type LaporanSheetSourceMode = 'google-sheets' | 'csv-seed' | 'derived';
+
+export interface LaporanSheetStatus {
+  name: 'Sheet1' | 'Transaksi' | 'BSI';
+  mode: LaporanSheetSourceMode;
+  connected: boolean;
+  rowCount: number;
+  note: string;
+}
+
+export interface LaporanSummaryMetrics {
+  totalStudents: number;
+  totalAkumulasiSppRp: number;
+  totalTunggakanRp: number;
+  totalKelebihanBayarRp: number;
+  netTunggakanRp: number;
+  totalHerKelasRp: number;
+  totalSaldoCashlessRp: number;
+  santriNunggakCount: number;
+  santriLebihBayarCount: number;
+  santriSaldoNolCount: number;
+  beasiswaCount: number;
+  lunasJanPlusCount: number;
+  lunasFullGenapCount: number;
+  herSettledCount: number;
+  syncRateJanPlusPercent: number;
+}
+
+export interface LaporanDailyPoint {
+  date: string;
+  count: number;
+  totalNominalRp: number;
+}
+
+export interface LaporanDailySync {
+  todayIso: string;
+  todayCount: number;
+  todayNominalRp: number;
+  latestRecordedDate: string | null;
+  latestDateCount: number;
+  latestDateNominalRp: number;
+  dailyTrend: LaporanDailyPoint[];
+}
+
+export interface LaporanMonthlyBreakdown {
+  month: SppAllMonth;
+  settledCount: number;
+  unsettledCount: number;
+  percentage: number;
+  estimatedNominalRp: number;
+}
+
+export interface LaporanClassBreakdown {
+  kelas: string;
+  totalSantri: number;
+  lunasJanPlus: number;
+  nunggakCount: number;
+  lebihBayarCount: number;
+  beasiswaCount: number;
+  totalNunggakRp: number;
+  totalKelebihanRp: number;
+  totalAkumulasiRp: number;
+  totalSaldoCashlessRp: number;
+  herSettledCount: number;
+}
+
+export interface LaporanTransaksiRow {
+  id: string;
+  date: string;
+  rawDate: string;
+  bsi: string;
+  nama: string;
+  kelas: string;
+  label: string;
+  nominalRp: number;
+  source: 'Transaksi' | 'Sheet1';
+  status: string;
+}
+
+export interface LaporanBsiSync {
+  totalWithBsi: number;
+  totalWithBsiva: number;
+  totalWithSiCashless: number;
+  totalSaldoCashlessRp: number;
+  missingBsivaCount: number;
+  liveSheetConnected: boolean;
+  liveSheetRowCount: number;
+  liveSheetTotalNominalRp: number;
+  liveSheetHeaders: string[];
+  liveSheetRows: string[][];
+}
+
+export interface LaporanTopTunggakanItem {
+  bsi: string;
+  rekBsiva: string;
+  nama: string;
+  kelas: string;
+  sppNominal: string;
+  nunggakBulanCount: number;
+  jumlahNunggakRp: number;
+  sppSudahDibayarkanKet: string;
+}
+
+export interface LaporanTerkiniResponse {
+  generatedAt: string;
+  lastSyncedAt: string | null;
+  activeSeedName: string;
+  dataSource: 'google-sheets' | 'csv-cache';
+  sheets: LaporanSheetStatus[];
+  summary: LaporanSummaryMetrics;
+  dailySync: LaporanDailySync;
+  monthlyBreakdown: LaporanMonthlyBreakdown[];
+  classBreakdown: LaporanClassBreakdown[];
+  recentTransactions: LaporanTransaksiRow[];
+  totalDerivedTransactions: number;
+  bsiSync: LaporanBsiSync;
+  topTunggakan: LaporanTopTunggakanItem[];
+}
+
