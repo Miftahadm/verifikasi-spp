@@ -18,6 +18,12 @@ import { DEFAULT_APP_CONFIG, getAppConfig, updateAppConfig } from './services/co
 import { countPaidTargetMonths, isBeasiswaStudent } from './services/csvParser.ts';
 import { buildLaporanTerkini } from './services/laporanService.ts';
 import {
+  createManualTransaksi,
+  deleteManualTransaksi,
+  setManualSaldoBsiFallback,
+  updateManualTransaksi,
+} from './services/transaksiTerbaruService.ts';
+import {
   isSentryConfigured,
   isTelegramConfigured,
   sendTelegramAlert,
@@ -491,6 +497,64 @@ export function createApp() {
       const forceRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
       const report = await buildLaporanTerkini(forceRefresh);
       res.json(report);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  app.post('/api/admin/laporan-terkini/transaksi', requireAdminAuth, async (req, res, next) => {
+    try {
+      const result = createManualTransaksi(req.body ?? {});
+      if (!result.ok) {
+        res.status(400).json({ error: result.error });
+        return;
+      }
+      const report = await buildLaporanTerkini(false);
+      res.status(201).json({ item: result.item, report });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  app.put('/api/admin/laporan-terkini/transaksi/:id', requireAdminAuth, async (req, res, next) => {
+    try {
+      const id = String(req.params.id ?? '');
+      const result = updateManualTransaksi(id, req.body ?? {});
+      if (!result.ok) {
+        res.status(result.statusCode).json({ error: result.error });
+        return;
+      }
+      const report = await buildLaporanTerkini(false);
+      res.json({ item: result.item, report });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  app.delete('/api/admin/laporan-terkini/transaksi/:id', requireAdminAuth, async (req, res, next) => {
+    try {
+      const id = String(req.params.id ?? '');
+      const result = deleteManualTransaksi(id);
+      if (!result.ok) {
+        res.status(result.statusCode).json({ error: result.error });
+        return;
+      }
+      const report = await buildLaporanTerkini(false);
+      res.json({ deleted: true, report });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  app.put('/api/admin/laporan-terkini/saldo-bsi', requireAdminAuth, async (req, res, next) => {
+    try {
+      const result = setManualSaldoBsiFallback(req.body?.amountRp, req.body?.note);
+      if (!result.ok) {
+        res.status(400).json({ error: result.error });
+        return;
+      }
+      const report = await buildLaporanTerkini(false);
+      res.json({ saldoBsiFallback: result.saldoBsiFallback, report });
     } catch (err) {
       next(err);
     }

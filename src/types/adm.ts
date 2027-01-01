@@ -365,6 +365,51 @@ export interface LaporanClassBreakdown {
   herSettledCount: number;
 }
 
+export type TransaksiType = 'pemasukan' | 'pengeluaran';
+
+export const TRANSAKSI_EXPENSE_CATEGORIES = [
+  'Operasional',
+  'Gaji & Honor',
+  'Konsumsi & Dapur',
+  'Listrik, Air & Internet',
+  'Pemeliharaan & Sarpras',
+  'ATK & Pendidikan',
+  'Kegiatan Santri',
+  'Beasiswa & Bantuan',
+  'Lain-lain',
+] as const;
+
+export const TRANSAKSI_INCOME_CATEGORIES = [
+  'SPP Santri',
+  'HER Semester / Kelas',
+  'Infaq & Donasi',
+  'Cashless / Top Up',
+  'Uang Buku / Seragam',
+  'Pemasukan Lainnya',
+] as const;
+
+export interface TransaksiTerbaruRecord {
+  id: string;
+  date: string; // YYYY-MM-DD
+  type: TransaksiType;
+  category: string;
+  nama: string;
+  bsi: string;
+  kelas: string;
+  label: string;
+  nominalRp: number;
+  status: string;
+  note: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ManualSaldoBsiFallback {
+  amountRp: number;
+  note: string;
+  updatedAt: string;
+}
+
 export interface LaporanTransaksiRow {
   id: string;
   date: string;
@@ -374,8 +419,12 @@ export interface LaporanTransaksiRow {
   kelas: string;
   label: string;
   nominalRp: number;
-  source: 'Transaksi' | 'Sheet1';
+  source: 'Transaksi' | 'Sheet1' | 'Manual';
   status: string;
+  type: TransaksiType;
+  category: string;
+  note?: string;
+  editable?: boolean;
 }
 
 export interface LaporanBsiSync {
@@ -389,6 +438,10 @@ export interface LaporanBsiSync {
   liveSheetTotalNominalRp: number;
   liveSheetHeaders: string[];
   liveSheetRows: string[][];
+  saldoTerkiniColJ: number | null;
+  saldoTerkiniColJRaw: string;
+  saldoTerkiniColJCell: string;
+  saldoTerkiniColJHeader: string;
 }
 
 export interface LaporanTopTunggakanItem {
@@ -400,6 +453,19 @@ export interface LaporanTopTunggakanItem {
   nunggakBulanCount: number;
   jumlahNunggakRp: number;
   sppSudahDibayarkanKet: string;
+  wa?: string;
+}
+
+export interface LaporanKelebihanItem {
+  bsi: string;
+  rekBsiva: string;
+  nama: string;
+  kelas: string;
+  sppNominal: string;
+  nunggakBulanCount: number;
+  kelebihanBayarRp: number;
+  sppSudahDibayarkanKet: string;
+  wa?: string;
 }
 
 export interface LaporanTerkiniResponse {
@@ -413,8 +479,12 @@ export interface LaporanTerkiniResponse {
   monthlyBreakdown: LaporanMonthlyBreakdown[];
   classBreakdown: LaporanClassBreakdown[];
   recentTransactions: LaporanTransaksiRow[];
+  transaksiTerbaru: LaporanTransaksiRow[];
+  manualTransactions: TransaksiTerbaruRecord[];
+  manualSaldoColJFallback: ManualSaldoBsiFallback | null;
   totalDerivedTransactions: number;
   bsiSync: LaporanBsiSync;
   topTunggakan: LaporanTopTunggakanItem[];
+  allTunggakan: LaporanTopTunggakanItem[];
+  allKelebihan: LaporanKelebihanItem[];
 }
-

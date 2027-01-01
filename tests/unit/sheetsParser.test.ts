@@ -13,8 +13,19 @@ import {
   parseMatrixToRecords,
 } from '../../server/services/csvParser.ts';
 
-import { normalizeSheetDate, parseRupiahValue } from '../../server/services/laporanService.ts';
+import {
+  extractBsiColJSaldo,
+  normalizeSheetDate,
+  parseRupiahValue,
+} from '../../server/services/laporanService.ts';
 import { formatJumlahNunggakDisplay } from '../../src/lib/sppDisplay.ts';
+import {
+  applyWaTemplate,
+  buildOfficialReportWaMessage,
+  DEFAULT_TUNGGAKAN_WA_TEMPLATE,
+  normalizeWaNumber,
+} from '../../src/lib/sppListExports.ts';
+import { computeTransaksiSummary } from '../../src/lib/transaksiSummary.ts';
 
 describe('Google Sheets & CSV Parser Unit Tests', () => {
   it('parses quoted commas, escaped quotes, and multiline cells accurately', () => {
@@ -159,5 +170,148 @@ describe('Google Sheets & CSV Parser Unit Tests', () => {
     expect(normalizeSheetDate('12/11')).toBe('2026-12-11');
     expect(normalizeSheetDate('yatim')).toBeNull();
     expect(normalizeSheetDate('9,000,000')).toBeNull();
+  });
+
+  it('extracts latest numeric Saldo Terkini from Column J of BSI sheet', () => {
+    const matrix = [
+      ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'Saldo Akhir'],
+      ['1', '', '', '', '', '', '', '', '', 'Rp 50,000,000'],
+      ['2', '', '', '', '', '', '', '', '', 'Rp 72,500,000'],
+      ['3', '', '', '', '', '', '', '', '', ''],
+    ];
+    expect(extractBsiColJSaldo(matrix)).toEqual({
+      saldoTerkiniColJ: 72500000,
+      saldoTerkiniColJRaw: 'Rp 72,500,000',
+      saldoTerkiniColJCell: 'BSI!J3',
+      saldoTerkiniColJHeader: 'Saldo Akhir',
+    });
+    expect(extractBsiColJSaldo(null).saldoTerkiniColJ).toBeNull();
+  });
+
+  it('ranks expense categories highest-to-lowest and derives financial status accurately', () => {
+    const rows = [
+      {
+        id: 't1',
+        date: '2026-12-20',
+        rawDate: '2026-12-20',
+        bsi: '',
+        nama: 'PLN',
+        kelas: '',
+        label: 'Tagihan listrik',
+        nominalRp: 3000000,
+        source: 'Manual' as const,
+        status: 'Tercatat',
+        type: 'pengeluaran' as const,
+        category: 'Listrik, Air & Internet',
+      },
+      {
+        id: 't2',
+        date: '2026-12-21',
+        rawDate: '2026-12-21',
+        bsi: '',
+        nama: 'Guru',
+        kelas: '',
+        label: 'Honor pengajar',
+        nominalRp: 12000000,
+        source: 'Manual' as const,
+        status: 'Tercatat',
+        type: 'pengeluaran' as const,
+        category: 'Gaji & Honor',
+      },
+      {
+        id: 't3',
+        date: '2026-12-22',
+        rawDate: '2026-12-22',
+        bsi: '00220111120',
+        nama: 'Farel',
+        kelas: 'VII A',
+        label: 'SPP JAN',
+        nominalRp: 10000000,
+        source: 'Sheet1' as const,
+        status: 'Tercatat',
+        type: 'pemasukan' as const,
+        category: 'SPP Santri',
+      },
+    ];
+
+    const result = computeTransaksiSummary(
+      rows,
+      {
+        summary: {
+          totalStudents: 502,
+          totalAkumulasiSppRp: 3000000000,
+          totalTunggakanRp: 293300000,
+          totalKelebihanBayarRp: 24600000,
+          netTunggakanRp: 268700000,
+          totalHerKelasRp: 2600000000,
+          totalSaldoCashlessRp: 34000000,
+          santriNunggakCount: 299,
+          santriLebihBayarCount: 9,
+          santriSaldoNolCount: 194,
+          beasiswaCount: 12,
+          lunasJanPlusCount: 200,
+          lunasFullGenapCount: 10,
+          herSettledCount: 502,
+          syncRateJanPlusPercent: 39.8,
+        },
+        bsiSync: {
+          totalWithBsi: 502,
+          totalWithBsiva: 500,
+          totalWithSiCashless: 502,
+          totalSaldoCashlessRp: 34000000,
+          missingBsivaCount: 2,
+          liveSheetConnected: true,
+          liveSheetRowCount: 10,
+          liveSheetTotalNominalRp: 100000000,
+          liveSheetHeaders: [],
+          liveSheetRows: [],
+          saldoTerkiniColJ: 88000000,
+          saldoTerkiniColJRaw: '88,000,000',
+          saldoTerkiniColJCell: 'BSI!J11',
+          saldoTerkiniColJHeader: 'Saldo Akhir',
+        },
+        manualSaldoColJFallback: { amountRp: 5000000, note: 'old', updatedAt: '' },
+      },
+      'Desember 2026'
+    );
+
+    expect(result.pengeluaranByCategory.map((c) => c.category)).toEqual([
+      'Gaji & Honor',
+      'Listrik, Air & Internet',
+    ]);
+    expect(result.statusCode).toBe('defisit');
+    expect(result.netCashflowRp).toBe(-5000000);
+    expect(result.saldoTerkiniSource).toBe('live-bsi-col-j');
+    expect(result.saldoTerkiniRp).toBe(88000000);
+    expect(result.rekomendasiLangkah.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it('normalizes WA phone numbers and renders editable reminder templates and official reports', () => {
+    expect(normalizeWaNumber('0821-5044-4467')).toBe('6282150444467');
+    expect(normalizeWaNumber('82150444467')).toBe('6282150444467');
+    expect(normalizeWaNumber('6282150444467')).toBe('6282150444467');
+    expect(normalizeWaNumber('')).toBe('');
+
+    const item = {
+      bsi: '00220111120',
+      rekBsiva: '00224511120',
+      nama: 'Farel Athalizz',
+      kelas: 'VII A Ikhwan',
+      sppNominal: '1,000,000',
+      bulanCount: 2,
+      amountRp: 2000000,
+      sppSudahDibayarkanKet: 'Juli - Nov',
+      wa: '082150444467',
+    };
+
+    const reminder = applyWaTemplate(DEFAULT_TUNGGAKAN_WA_TEMPLATE, item);
+    expect(reminder).toContain('Farel Athalizz');
+    expect(reminder).toContain('2 bulan');
+    expect(reminder).toContain('Rp 2.000.000');
+
+    const official = buildOfficialReportWaMessage([item], 'tunggakan', 'Kelas VII A Ikhwan');
+    expect(official).toContain('LAPORAN RESMI TUNGGAKAN SPP');
+    expect(official).toContain('BSI: 00220111120');
+    expect(official).toContain('Rp 2.000.000');
   });
 });

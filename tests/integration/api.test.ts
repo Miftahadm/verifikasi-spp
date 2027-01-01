@@ -543,6 +543,63 @@ describe('adm 2027 API Integration Tests (Walsan & Admin)', () => {
     ]);
     expect(reportRes.body.recentTransactions.length).toBeGreaterThan(0);
     expect(reportRes.body.topTunggakan.length).toBeGreaterThan(0);
+    expect(reportRes.body.allTunggakan.length).toBe(reportRes.body.summary.santriNunggakCount);
+    expect(reportRes.body.allKelebihan.length).toBe(reportRes.body.summary.santriLebihBayarCount);
     expect(reportRes.headers['cache-control']).toBe('private, no-store');
+  });
+
+  it('supports authenticated CRUD for Transaksi Terbaru and manual BSI Column J reference', async () => {
+    const unauthPost = await request(app)
+      .post('/api/admin/laporan-terkini/transaksi')
+      .send({ date: '2026-12-30', type: 'pengeluaran', category: 'Operasional', label: 'Tes', nominalRp: 100000 });
+    expect(unauthPost.status).toBe(401);
+
+    const createRes = await request(app)
+      .post('/api/admin/laporan-terkini/transaksi')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        date: '2026-12-30',
+        type: 'pengeluaran',
+        category: 'Listrik, Air & Internet',
+        nama: 'PLN Asrama',
+        label: 'Bayar listrik gedung utama',
+        nominalRp: 4500000,
+        note: 'Invoice PLN Des',
+      });
+    expect(createRes.status).toBe(201);
+    const createdId = createRes.body.item.id;
+    expect(createRes.body.item.category).toBe('Listrik, Air & Internet');
+    expect(
+      createRes.body.report.transaksiTerbaru.some(
+        (r: { id: string; editable?: boolean }) => r.id === createdId && r.editable === true
+      )
+    ).toBe(true);
+
+    const updateRes = await request(app)
+      .put(`/api/admin/laporan-terkini/transaksi/${encodeURIComponent(createdId)}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        nominalRp: 4750000,
+        category: 'Operasional',
+      });
+    expect(updateRes.status).toBe(200);
+    expect(updateRes.body.item.nominalRp).toBe(4750000);
+    expect(updateRes.body.item.category).toBe('Operasional');
+
+    const saldoRes = await request(app)
+      .put('/api/admin/laporan-terkini/saldo-bsi')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ amountRp: 125000000, note: 'Saldo BSI Kolom J 31 Des' });
+    expect(saldoRes.status).toBe(200);
+    expect(saldoRes.body.report.manualSaldoColJFallback.amountRp).toBe(125000000);
+
+    const delRes = await request(app)
+      .delete(`/api/admin/laporan-terkini/transaksi/${encodeURIComponent(createdId)}`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(delRes.status).toBe(200);
+    expect(delRes.body.deleted).toBe(true);
+    expect(
+      delRes.body.report.manualTransactions.some((m: { id: string }) => m.id === createdId)
+    ).toBe(false);
   });
 });

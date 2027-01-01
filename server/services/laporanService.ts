@@ -3,6 +3,7 @@ import {
   type LaporanBsiSync,
   type LaporanClassBreakdown,
   type LaporanDailyPoint,
+  type LaporanKelebihanItem,
   type LaporanSheetStatus,
   type LaporanTerkiniResponse,
   type LaporanTopTunggakanItem,
@@ -24,6 +25,10 @@ import {
   getLastSyncedAt,
   isGoogleSheetsConfigured,
 } from './sheetsService.ts';
+import {
+  getManualSaldoBsiFallback,
+  listManualTransaksi,
+} from './transaksiTerbaruService.ts';
 
 /**
  * Defensively parses Indonesian currency strings (e.g., "Rp 7,000,000", "-1,000,000", "280500").
@@ -98,6 +103,84 @@ function getMonthCellValue(student: SantriRecord, month: SppAllMonth): string {
   return student.payments[month] ?? '';
 }
 
+function inferExpenseCategory(text: string): string {
+  const lower = text.toLowerCase();
+  if (/gaji|honor|tunjangan|insentif|bisyarah|upah/.test(lower)) return 'Gaji & Honor';
+  if (/makan|dapur|beras|lauk|konsumsi|snack|katering|galon/.test(lower)) return 'Konsumsi & Dapur';
+  if (/listrik|pln|air|pdam|internet|wifi|indihome|token/.test(lower)) {
+    return 'Listrik, Air & Internet';
+  }
+  if (/bangun|perbaik|cat|servis|renovas|sapras|sarpras|tukang|ac|lampu|pipa/.test(lower)) {
+    return 'Pemeliharaan & Sarpras';
+  }
+  if (/atk|kertas|buku|pulpen|spidol|tinta|print|modul|ujian|rapor|kurikulum/.test(lower)) {
+    return 'ATK & Pendidikan';
+  }
+  if (/kegiatan|lomba|rihlah|study|pramuka|event|acara|panitia/.test(lower)) {
+    return 'Kegiatan Santri';
+  }
+  if (/beasiswa|yatim|lillah|bantuan|santunan|infaq keluar/.test(lower)) {
+    return 'Beasiswa & Bantuan';
+  }
+  if (/operasional|bensin|transport|kas|admin|fee|materai|bank/.test(lower)) {
+    return 'Operasional';
+  }
+  return 'Lain-lain';
+}
+
+function inferIncomeCategory(text: string): string {
+  const lower = text.toLowerCase();
+  if (/her|psb|daftar ulang/.test(lower)) return 'HER Semester / Kelas';
+  if (/infaq|donasi|wakaf|sedekah|zakat/.test(lower)) return 'Infaq & Donasi';
+  if (/cashless|top ?up|tabungan|tabsan/.test(lower)) return 'Cashless / Top Up';
+  if (/buku|seragam|kitab|kalender/.test(lower)) return 'Uang Buku / Seragam';
+  if (/spp/.test(lower)) return 'SPP Santri';
+  return 'Pemasukan Lainnya';
+}
+
+/**
+ * Extracts the latest valid numeric Saldo Terkini from Column J (0-based index 9) of the BSI sheet.
+ */
+export function extractBsiColJSaldo(matrix: string[][] | null | undefined): {
+  saldoTerkiniColJ: number | null;
+  saldoTerkiniColJRaw: string;
+  saldoTerkiniColJCell: string;
+  saldoTerkiniColJHeader: string;
+} {
+  if (!matrix || matrix.length === 0) {
+    return {
+      saldoTerkiniColJ: null,
+      saldoTerkiniColJRaw: '',
+      saldoTerkiniColJCell: '',
+      saldoTerkiniColJHeader: '',
+    };
+  }
+  const COL_J_INDEX = 9;
+  const headerRaw = String(matrix[0]?.[COL_J_INDEX] ?? '').trim();
+
+  // Scan from bottom up to get the most recent (latest) populated balance in Column J
+  for (let r = matrix.length - 1; r >= 1; r--) {
+    const raw = String(matrix[r]?.[COL_J_INDEX] ?? '').trim();
+    if (!raw || raw === '-' || /#(VALUE|REF|N\/A|DIV\/0|NAME|NUM)!?/i.test(raw)) continue;
+    const hasDigits = /[0-9]/.test(raw);
+    if (!hasDigits) continue;
+    const value = parseRupiahValue(raw);
+    return {
+      saldoTerkiniColJ: value,
+      saldoTerkiniColJRaw: raw,
+      saldoTerkiniColJCell: `BSI!J${r + 1}`,
+      saldoTerkiniColJHeader: headerRaw || 'Kolom J',
+    };
+  }
+
+  return {
+    saldoTerkiniColJ: null,
+    saldoTerkiniColJRaw: '',
+    saldoTerkiniColJCell: '',
+    saldoTerkiniColJHeader: headerRaw || 'Kolom J',
+  };
+}
+
 function parseLiveTransaksiRows(matrix: string[][]): LaporanTransaksiRow[] {
   if (matrix.length <= 1) return [];
   const headers = matrix[0].map((h) => h.trim().toUpperCase());
@@ -105,12 +188,16 @@ function parseLiveTransaksiRows(matrix: string[][]): LaporanTransaksiRow[] {
     headers.findIndex((h) => patterns.some((p) => h.includes(p)));
 
   const idxDate = findIdx(['TANGGAL', 'TGL', 'DATE', 'WAKTU']);
-  const idxNama = findIdx(['NAMA', 'SANTRI', 'SISWA', 'PENGIRIM']);
+  const idxNama = findIdx(['NAMA', 'SANTRI', 'SISWA', 'PENGIRIM', 'PENERIMA']);
   const idxBsi = findIdx(['BSI', 'VA', 'REK']);
   const idxKelas = findIdx(['KELAS']);
-  const idxLabel = findIdx(['KETERANGAN', 'KET', 'DESKRIPSI', 'URAIAN', 'JENIS', 'BULAN']);
-  const idxNominal = findIdx(['NOMINAL', 'JUMLAH', 'KREDIT', 'MASUK', 'DEBET', 'RP', 'TOTAL']);
-  const idxStatus = findIdx(['STATUS', 'KODE', 'TIPE']);
+  const idxLabel = findIdx(['KETERANGAN', 'KET', 'DESKRIPSI', 'URAIAN', 'TRANSAKSI', 'BULAN']);
+  const idxCategory = findIdx(['KATEGORI', 'POS', 'AKUN']);
+  const idxType = findIdx(['JENIS', 'TIPE', 'ARUS', 'MUTASI', 'DK']);
+  const idxDebit = findIdx(['DEBET', 'DEBIT', 'KELUAR', 'PENGELUARAN']);
+  const idxCredit = findIdx(['KREDIT', 'CREDIT', 'MASUK', 'PEMASUKAN']);
+  const idxNominal = findIdx(['NOMINAL', 'JUMLAH', 'RP', 'TOTAL', 'AMOUNT']);
+  const idxStatus = findIdx(['STATUS', 'KODE']);
 
   const rows: LaporanTransaksiRow[] = [];
   for (let i = 1; i < matrix.length; i++) {
@@ -126,8 +213,34 @@ function parseLiveTransaksiRows(matrix: string[][]): LaporanTransaksiRow[] {
     const bsi = idxBsi >= 0 ? String(row[idxBsi] ?? '').trim() : '';
     const kelas = idxKelas >= 0 ? String(row[idxKelas] ?? '').trim() : '';
     const label = idxLabel >= 0 ? String(row[idxLabel] ?? '').trim() : 'Transaksi Spreadsheet';
-    const nominalRp =
-      idxNominal >= 0 ? Math.abs(parseRupiahValue(String(row[idxNominal] ?? ''))) : 0;
+    const rawCat = idxCategory >= 0 ? String(row[idxCategory] ?? '').trim() : '';
+    const rawType = idxType >= 0 ? String(row[idxType] ?? '').trim().toLowerCase() : '';
+
+    const debitVal = idxDebit >= 0 ? Math.abs(parseRupiahValue(String(row[idxDebit] ?? ''))) : 0;
+    const creditVal = idxCredit >= 0 ? Math.abs(parseRupiahValue(String(row[idxCredit] ?? ''))) : 0;
+    const genericVal = idxNominal >= 0 ? parseRupiahValue(String(row[idxNominal] ?? '')) : 0;
+
+    let type: 'pemasukan' | 'pengeluaran' = 'pemasukan';
+    let nominalRp = Math.abs(genericVal);
+
+    if (debitVal > 0 && creditVal === 0) {
+      type = 'pengeluaran';
+      nominalRp = debitVal;
+    } else if (creditVal > 0 && debitVal === 0) {
+      type = 'pemasukan';
+      nominalRp = creditVal;
+    } else if (/keluar|debit|debet|expense|beban|\bd\b/.test(rawType)) {
+      type = 'pengeluaran';
+    } else if (genericVal < 0) {
+      type = 'pengeluaran';
+    } else if (/bayar|beli|gaji|listrik|dapur|servis|operasional|honor/.test(`${label} ${rawCat}`.toLowerCase())) {
+      type = 'pengeluaran';
+    }
+
+    const combinedText = `${rawCat} ${label} ${nama}`;
+    const category =
+      rawCat || (type === 'pengeluaran' ? inferExpenseCategory(combinedText) : inferIncomeCategory(combinedText));
+
     const status = idxStatus >= 0 ? String(row[idxStatus] ?? '').trim() || 'Tercatat' : 'Tercatat';
 
     rows.push({
@@ -141,6 +254,9 @@ function parseLiveTransaksiRows(matrix: string[][]): LaporanTransaksiRow[] {
       nominalRp,
       source: 'Transaksi',
       status,
+      type,
+      category,
+      editable: false,
     });
   }
 
@@ -152,9 +268,16 @@ function parseLiveBsiSummary(matrix: string[][]): {
   totalNominalRp: number;
   headers: string[];
   rows: string[][];
+  colJ: ReturnType<typeof extractBsiColJSaldo>;
 } {
   if (matrix.length <= 1) {
-    return { rowCount: 0, totalNominalRp: 0, headers: [], rows: [] };
+    return {
+      rowCount: 0,
+      totalNominalRp: 0,
+      headers: [],
+      rows: [],
+      colJ: extractBsiColJSaldo(matrix),
+    };
   }
   const headers = matrix[0].map((h) => h.trim());
   const upperHeaders = headers.map((h) => h.toUpperCase());
@@ -176,8 +299,12 @@ function parseLiveBsiSummary(matrix: string[][]): {
   return {
     rowCount: nonEmptyRows.length,
     totalNominalRp,
-    headers: headers.slice(0, 8),
-    rows: nonEmptyRows.slice(-15).reverse().map((r) => r.slice(0, 8).map((c) => String(c ?? '').trim())),
+    headers: headers.slice(0, 10),
+    rows: nonEmptyRows
+      .slice(-15)
+      .reverse()
+      .map((r) => r.slice(0, 10).map((c) => String(c ?? '').trim())),
+    colJ: extractBsiColJSaldo(matrix),
   };
 }
 
@@ -233,6 +360,7 @@ export async function buildLaporanTerkini(forceRefresh = false): Promise<Laporan
   const classMap = new Map<string, LaporanClassBreakdown>();
   const derivedTransactions: LaporanTransaksiRow[] = [];
   const topTunggakanCandidates: LaporanTopTunggakanItem[] = [];
+  const allKelebihanCandidates: LaporanKelebihanItem[] = [];
 
   for (const student of students) {
     const isBea = isBeasiswaStudent(student);
@@ -270,10 +398,23 @@ export async function buildLaporanTerkini(forceRefresh = false): Promise<Laporan
         nunggakBulanCount: student.nunggakBulanCount,
         jumlahNunggakRp,
         sppSudahDibayarkanKet: student.sppSudahDibayarkanKet,
+        wa: student.wa || '',
       });
     } else if (jumlahNunggakRp < 0) {
-      totalKelebihanBayarRp += Math.abs(jumlahNunggakRp);
+      const kelebihanAbs = Math.abs(jumlahNunggakRp);
+      totalKelebihanBayarRp += kelebihanAbs;
       santriLebihBayarCount++;
+      allKelebihanCandidates.push({
+        bsi: student.bsi,
+        rekBsiva: student.rekBsiva,
+        nama: student.nama,
+        kelas: student.kelas || 'Tanpa Kelas',
+        sppNominal: student.sppNominal,
+        nunggakBulanCount: student.nunggakBulanCount,
+        kelebihanBayarRp: kelebihanAbs,
+        sppSudahDibayarkanKet: student.sppSudahDibayarkanKet,
+        wa: student.wa || '',
+      });
     } else {
       santriSaldoNolCount++;
     }
@@ -333,6 +474,9 @@ export async function buildLaporanTerkini(forceRefresh = false): Promise<Laporan
           nominalRp: sppUnitRp,
           source: 'Sheet1',
           status: isBea ? 'Beasiswa' : 'Tercatat',
+          type: 'pemasukan',
+          category: isBea ? 'Beasiswa / Gratis' : 'SPP Santri',
+          editable: false,
         });
       }
     }
@@ -340,9 +484,31 @@ export async function buildLaporanTerkini(forceRefresh = false): Promise<Laporan
 
   derivedTransactions.sort((a, b) => b.date.localeCompare(a.date) || a.nama.localeCompare(b.nama));
 
+  const manualTransactions = listManualTransaksi();
+  const manualSaldoColJFallback = getManualSaldoBsiFallback();
+  const mappedManualRows: LaporanTransaksiRow[] = manualTransactions.map((m) => ({
+    id: m.id,
+    date: m.date,
+    rawDate: m.date,
+    bsi: m.bsi,
+    nama: m.nama,
+    kelas: m.kelas,
+    label: m.label,
+    nominalRp: m.nominalRp,
+    source: 'Manual',
+    status: m.status,
+    type: m.type,
+    category: m.category,
+    note: m.note,
+    editable: true,
+  }));
+
   const liveTransaksiRows = liveTransaksiMatrix ? parseLiveTransaksiRows(liveTransaksiMatrix) : [];
   const usingLiveTransaksi = liveTransaksiRows.length > 0;
-  const activeTransactions = usingLiveTransaksi ? liveTransaksiRows : derivedTransactions;
+  const sheetTransactions = usingLiveTransaksi ? liveTransaksiRows : derivedTransactions;
+  const activeTransactions = [...mappedManualRows, ...sheetTransactions].sort(
+    (a, b) => b.date.localeCompare(a.date) || a.nama.localeCompare(b.nama)
+  );
 
   // Daily sync summary & trend (last 10 active dates)
   const dateBuckets = new Map<string, { count: number; totalNominalRp: number }>();
@@ -370,7 +536,7 @@ export async function buildLaporanTerkini(forceRefresh = false): Promise<Laporan
     };
   });
 
-  // Live BSI sheet summary (if connected)
+  // Live BSI sheet summary (if connected) including Column J Saldo Terkini
   const liveBsiSummary = liveBsiMatrix ? parseLiveBsiSummary(liveBsiMatrix) : null;
   const bsiSync: LaporanBsiSync = {
     totalWithBsi,
@@ -383,6 +549,10 @@ export async function buildLaporanTerkini(forceRefresh = false): Promise<Laporan
     liveSheetTotalNominalRp: liveBsiSummary?.totalNominalRp ?? 0,
     liveSheetHeaders: liveBsiSummary?.headers ?? [],
     liveSheetRows: liveBsiSummary?.rows ?? [],
+    saldoTerkiniColJ: liveBsiSummary?.colJ.saldoTerkiniColJ ?? null,
+    saldoTerkiniColJRaw: liveBsiSummary?.colJ.saldoTerkiniColJRaw ?? '',
+    saldoTerkiniColJCell: liveBsiSummary?.colJ.saldoTerkiniColJCell ?? '',
+    saldoTerkiniColJHeader: liveBsiSummary?.colJ.saldoTerkiniColJHeader ?? '',
   };
 
   const activeSeedName = getActiveSeedName();
@@ -438,6 +608,10 @@ export async function buildLaporanTerkini(forceRefresh = false): Promise<Laporan
     (a, b) => b.jumlahNunggakRp - a.jumlahNunggakRp || b.nunggakBulanCount - a.nunggakBulanCount
   );
 
+  allKelebihanCandidates.sort(
+    (a, b) => b.kelebihanBayarRp - a.kelebihanBayarRp || a.nama.localeCompare(b.nama, 'id')
+  );
+
   return {
     generatedAt: new Date().toISOString(),
     lastSyncedAt,
@@ -474,8 +648,13 @@ export async function buildLaporanTerkini(forceRefresh = false): Promise<Laporan
     monthlyBreakdown,
     classBreakdown,
     recentTransactions: activeTransactions.slice(0, 60),
+    transaksiTerbaru: activeTransactions.slice(0, 400),
+    manualTransactions,
+    manualSaldoColJFallback,
     totalDerivedTransactions: activeTransactions.length,
     bsiSync,
     topTunggakan: topTunggakanCandidates.slice(0, 25),
+    allTunggakan: topTunggakanCandidates,
+    allKelebihan: allKelebihanCandidates,
   };
 }

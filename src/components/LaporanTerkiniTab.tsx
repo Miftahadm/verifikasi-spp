@@ -9,6 +9,7 @@ import {
   CreditCard,
   Database,
   Download,
+  Eye,
   FileBarChart2,
   Landmark,
   Printer,
@@ -20,6 +21,8 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { LaporanSheetStatus, LaporanTerkiniResponse } from '../types/adm.ts';
+import { SppStatusModal } from './SppStatusModals.tsx';
+import { TransaksiTerbaruDashboard } from './TransaksiTerbaruDashboard.tsx';
 
 interface LaporanTerkiniTabProps {
   token: string;
@@ -90,6 +93,7 @@ export function LaporanTerkiniTab({
   const [autoRefresh, setAutoRefresh] = useState(true);
   const [detailSection, setDetailSection] = useState<DetailSection>('kelas');
   const [filterQuery, setFilterQuery] = useState('');
+  const [activeSppModal, setActiveSppModal] = useState<'tunggakan' | 'kelebihan' | null>(null);
 
   const fetchReport = useCallback(
     async (forceRefresh = false, silent = false) => {
@@ -392,87 +396,238 @@ export function LaporanTerkiniTab({
         })}
       </div>
 
+      {/* Dashboard & CRUD Rangkuman "Transaksi Terbaru" */}
+      <TransaksiTerbaruDashboard
+        token={token}
+        report={report}
+        onReportUpdated={(nextReport) => setReport(nextReport)}
+        onAuthExpired={onAuthExpired}
+        onNotice={onNotice}
+      />
+
       {/* Financial KPI Strip */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        <div className="rounded-xl border border-slate-200 bg-white p-4">
-          <div className="flex items-center justify-between text-xs text-slate-500">
-            <span>Total Akumulasi SPP</span>
-            <Banknote className="h-4 w-4 text-emerald-700" />
-          </div>
-          <p className="mt-1.5 font-mono text-xl font-bold tabular-nums text-emerald-700">
-            {formatRupiah(summary.totalAkumulasiSppRp)}
-          </p>
-          <p className="mt-1 text-[11px] text-slate-500">
-            Dari {summary.totalStudents} santri terdaftar ({summary.beasiswaCount} Yatim/Lillah)
-          </p>
-        </div>
+      {(() => {
+        const totalDiv = Math.max(1, summary.totalStudents);
+        const pctMenunggak = (summary.santriNunggakCount / totalDiv) * 100;
+        const pctLunas = (summary.santriSaldoNolCount / totalDiv) * 100;
+        const pctSelanjutnya = (summary.santriLebihBayarCount / totalDiv) * 100;
+        const totalTunggakanItems =
+          report.allTunggakan && report.allTunggakan.length > 0
+            ? report.allTunggakan
+            : report.topTunggakan;
+        const totalKelebihanItems = report.allKelebihan ?? [];
 
-        <div className="rounded-xl border border-slate-200 bg-white p-4">
-          <div className="flex items-center justify-between text-xs text-slate-500">
-            <span>Total Tunggakan Berjalan</span>
-            <AlertTriangle className="h-4 w-4 text-rose-600" />
-          </div>
-          <p className="mt-1.5 font-mono text-xl font-bold tabular-nums text-rose-700">
-            {formatRupiah(summary.totalTunggakanRp)}
-          </p>
-          <p className="mt-1 text-[11px] text-slate-500">
-            {summary.santriNunggakCount} santri memiliki saldo tunggakan &gt; 0
-          </p>
-        </div>
+        return (
+          <>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              <div className="rounded-xl border border-slate-200 bg-white p-4">
+                <div className="flex items-center justify-between text-xs text-slate-500">
+                  <span>Total Akumulasi SPP</span>
+                  <Banknote className="h-4 w-4 text-emerald-700" />
+                </div>
+                <p className="mt-1.5 font-mono text-xl font-bold tabular-nums text-emerald-700">
+                  {formatRupiah(summary.totalAkumulasiSppRp)}
+                </p>
+                <p className="mt-1 text-[11px] text-slate-500">
+                  Dari {summary.totalStudents} santri terdaftar ({summary.beasiswaCount} Yatim/Lillah)
+                </p>
+              </div>
 
-        <div className="rounded-xl border border-slate-200 bg-white p-4">
-          <div className="flex items-center justify-between text-xs text-slate-500">
-            <span>Kelebihan Bayar (Deposit)</span>
-            <ArrowUpRight className="h-4 w-4 text-teal-700" />
-          </div>
-          <p className="mt-1.5 font-mono text-xl font-bold tabular-nums text-teal-700">
-            {formatRupiah(summary.totalKelebihanBayarRp)}
-          </p>
-          <p className="mt-1 text-[11px] text-slate-500">
-            {summary.santriLebihBayarCount} santri sudah bayar SPP bulan berikutnya
-          </p>
-        </div>
+              {/* Clickable CRUD: Total Tunggakan Berjalan */}
+              <button
+                type="button"
+                onClick={() => setActiveSppModal('tunggakan')}
+                className="group rounded-xl border border-rose-200 bg-rose-50/40 p-4 text-left transition hover:border-rose-400 hover:bg-rose-50"
+              >
+                <div className="flex items-center justify-between text-xs font-medium text-rose-800">
+                  <span>Total Tunggakan Berjalan</span>
+                  <AlertTriangle className="h-4 w-4 text-rose-600" />
+                </div>
+                <div className="mt-1.5 flex items-baseline justify-between gap-2">
+                  <p className="font-mono text-xl font-bold tabular-nums text-rose-700">
+                    {formatRupiah(summary.totalTunggakanRp)}
+                  </p>
+                  <span className="rounded-md border border-rose-200 bg-white px-1.5 py-0.5 font-mono text-[11px] font-bold text-rose-700">
+                    {pctMenunggak.toFixed(1)}%
+                  </span>
+                </div>
+                <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] text-slate-600">
+                  <span>{summary.santriNunggakCount} santri</span>
+                  <span aria-hidden="true">·</span>
+                  <span className="font-medium text-emerald-700">
+                    Rasio Lunas SPP: {pctLunas.toFixed(1)}%
+                  </span>
+                  <span aria-hidden="true">·</span>
+                  <span className="font-medium text-teal-700">
+                    Sinkron Jan+: {summary.syncRateJanPlusPercent.toFixed(1)}%
+                  </span>
+                </div>
+                <p className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-semibold text-rose-700 group-hover:underline">
+                  <Eye className="h-3.5 w-3.5" /> Lihat daftar, reminder WA &amp; unduh JPEG/XLSX
+                </p>
+              </button>
 
-        <div className="rounded-xl border border-slate-200 bg-white p-4">
-          <div className="flex items-center justify-between text-xs text-slate-500">
-            <span>Total Saldo Cashless</span>
-            <Wallet className="h-4 w-4 text-indigo-600" />
-          </div>
-          <p className="mt-1.5 font-mono text-xl font-bold tabular-nums text-indigo-700">
-            {formatRupiah(summary.totalSaldoCashlessRp)}
-          </p>
-          <p className="mt-1 text-[11px] text-slate-500">
-            Akun SiCashless aktif: {bsiSync.totalWithSiCashless}/{summary.totalStudents}
-          </p>
-        </div>
+              {/* Clickable CRUD: Kelebihan Bayar (Deposit) */}
+              <button
+                type="button"
+                onClick={() => setActiveSppModal('kelebihan')}
+                className="group rounded-xl border border-teal-200 bg-teal-50/40 p-4 text-left transition hover:border-teal-400 hover:bg-teal-50"
+              >
+                <div className="flex items-center justify-between text-xs font-medium text-teal-900">
+                  <span>Kelebihan Bayar (Deposit)</span>
+                  <ArrowUpRight className="h-4 w-4 text-teal-700" />
+                </div>
+                <div className="mt-1.5 flex items-baseline justify-between gap-2">
+                  <p className="font-mono text-xl font-bold tabular-nums text-teal-700">
+                    {formatRupiah(summary.totalKelebihanBayarRp)}
+                  </p>
+                  <span className="rounded-md border border-teal-200 bg-white px-1.5 py-0.5 font-mono text-[11px] font-bold text-teal-700">
+                    {pctSelanjutnya.toFixed(1)}%
+                  </span>
+                </div>
+                <p className="mt-1.5 text-[11px] text-slate-600">
+                  {summary.santriLebihBayarCount} santri sudah bayar SPP bulan berikutnya
+                </p>
+                <p className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-semibold text-teal-800 group-hover:underline">
+                  <Eye className="h-3.5 w-3.5" /> Lihat daftar, laporan WA &amp; unduh JPEG/XLSX
+                </p>
+              </button>
 
-        <div className="rounded-xl border border-slate-200 bg-white p-4">
-          <div className="flex items-center justify-between text-xs text-slate-500">
-            <span>Total HER Kelas</span>
-            <Landmark className="h-4 w-4 text-amber-600" />
-          </div>
-          <p className="mt-1.5 font-mono text-xl font-bold tabular-nums text-slate-900">
-            {formatRupiah(summary.totalHerKelasRp)}
-          </p>
-          <p className="mt-1 text-[11px] text-slate-500">
-            Status HER tercatat: {summary.herSettledCount}/{summary.totalStudents} santri
-          </p>
-        </div>
+              <div className="rounded-xl border border-slate-200 bg-white p-4">
+                <div className="flex items-center justify-between text-xs text-slate-500">
+                  <span>Total Saldo Cashless</span>
+                  <Wallet className="h-4 w-4 text-indigo-600" />
+                </div>
+                <p className="mt-1.5 font-mono text-xl font-bold tabular-nums text-indigo-700">
+                  {formatRupiah(summary.totalSaldoCashlessRp)}
+                </p>
+                <p className="mt-1 text-[11px] text-slate-500">
+                  Akun SiCashless aktif: {bsiSync.totalWithSiCashless}/{summary.totalStudents}
+                </p>
+              </div>
 
-        <div className="rounded-xl border border-slate-200 bg-white p-4">
-          <div className="flex items-center justify-between text-xs text-slate-500">
-            <span>Rasio Sinkron SPP (Jan+)</span>
-            <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-          </div>
-          <p className="mt-1.5 font-mono text-xl font-bold tabular-nums text-emerald-700">
-            {summary.syncRateJanPlusPercent.toFixed(1)}%
-          </p>
-          <p className="mt-1 text-[11px] text-slate-500">
-            {summary.lunasJanPlusCount}/{summary.totalStudents} lunas s.d. Jan (saldo 0:{' '}
-            {summary.santriSaldoNolCount})
-          </p>
-        </div>
-      </div>
+              {/* Replaced Total HER Kelas -> Persentase SPP & Jumlah */}
+              <div className="rounded-xl border border-slate-200 bg-white p-4">
+                <div className="flex items-center justify-between text-xs text-slate-500">
+                  <span className="font-semibold text-slate-800">Persentase SPP &amp; Jumlah</span>
+                  <Landmark className="h-4 w-4 text-amber-600" />
+                </div>
+
+                {/* Mini stacked distribution bar */}
+                <div className="mt-2.5 flex h-2.5 w-full overflow-hidden rounded-full bg-slate-100">
+                  <div
+                    className="bg-rose-500"
+                    style={{ width: `${Math.min(100, pctMenunggak)}%` }}
+                    title={`Menunggak ${pctMenunggak.toFixed(1)}%`}
+                  />
+                  <div
+                    className="bg-emerald-500"
+                    style={{ width: `${Math.min(100, pctLunas)}%` }}
+                    title={`Lunas ${pctLunas.toFixed(1)}%`}
+                  />
+                  <div
+                    className="bg-teal-600"
+                    style={{ width: `${Math.min(100, pctSelanjutnya)}%` }}
+                    title={`Terbayar Selanjutnya ${pctSelanjutnya.toFixed(1)}%`}
+                  />
+                </div>
+
+                <ul className="mt-3 space-y-1.5 text-[11px]">
+                  <li className="flex items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setActiveSppModal('tunggakan')}
+                      className="inline-flex items-center gap-1.5 font-medium text-rose-700 hover:underline"
+                    >
+                      <span className="h-2 w-2 rounded-full bg-rose-500" />
+                      Menunggak:
+                    </button>
+                    <span className="font-mono font-semibold tabular-nums text-rose-700">
+                      {pctMenunggak.toFixed(1)}% ({summary.santriNunggakCount} santri)
+                    </span>
+                  </li>
+                  <li className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 font-medium text-emerald-700">
+                      <span className="h-2 w-2 rounded-full bg-emerald-500" />
+                      Lunas:
+                    </span>
+                    <span className="font-mono font-semibold tabular-nums text-emerald-700">
+                      {pctLunas.toFixed(1)}% ({summary.santriSaldoNolCount} santri)
+                    </span>
+                  </li>
+                  <li className="flex items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setActiveSppModal('kelebihan')}
+                      className="inline-flex items-center gap-1.5 font-medium text-teal-700 hover:underline"
+                    >
+                      <span className="h-2 w-2 rounded-full bg-teal-600" />
+                      Terbayar Selanjutnya:
+                    </button>
+                    <span className="font-mono font-semibold tabular-nums text-teal-700">
+                      {pctSelanjutnya.toFixed(1)}% ({summary.santriLebihBayarCount} santri)
+                    </span>
+                  </li>
+                </ul>
+              </div>
+
+              <div className="rounded-xl border border-slate-200 bg-white p-4">
+                <div className="flex items-center justify-between text-xs text-slate-500">
+                  <span>Rasio Sinkron SPP (Jan+)</span>
+                  <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                </div>
+                <p className="mt-1.5 font-mono text-xl font-bold tabular-nums text-emerald-700">
+                  {summary.syncRateJanPlusPercent.toFixed(1)}%
+                </p>
+                <p className="mt-1 text-[11px] text-slate-500">
+                  {summary.lunasJanPlusCount}/{summary.totalStudents} lunas s.d. Jan (saldo 0:{' '}
+                  {summary.santriSaldoNolCount})
+                </p>
+              </div>
+            </div>
+
+            {activeSppModal === 'tunggakan' && (
+              <SppStatusModal
+                mode="tunggakan"
+                items={totalTunggakanItems.map((i) => ({
+                  bsi: i.bsi,
+                  rekBsiva: i.rekBsiva,
+                  nama: i.nama,
+                  kelas: i.kelas,
+                  sppNominal: i.sppNominal,
+                  bulanCount: i.nunggakBulanCount,
+                  amountRp: i.jumlahNunggakRp,
+                  sppSudahDibayarkanKet: i.sppSudahDibayarkanKet,
+                  wa: i.wa,
+                }))}
+                summary={summary}
+                onClose={() => setActiveSppModal(null)}
+                onNotice={onNotice}
+              />
+            )}
+
+            {activeSppModal === 'kelebihan' && (
+              <SppStatusModal
+                mode="kelebihan"
+                items={totalKelebihanItems.map((i) => ({
+                  bsi: i.bsi,
+                  rekBsiva: i.rekBsiva,
+                  nama: i.nama,
+                  kelas: i.kelas,
+                  sppNominal: i.sppNominal,
+                  bulanCount: i.nunggakBulanCount,
+                  amountRp: i.kelebihanBayarRp,
+                  sppSudahDibayarkanKet: i.sppSudahDibayarkanKet,
+                  wa: i.wa,
+                }))}
+                summary={summary}
+                onClose={() => setActiveSppModal(null)}
+                onNotice={onNotice}
+              />
+            )}
+          </>
+        );
+      })()}
 
       {/* Daily Sync Realtime & Trend */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-5">
