@@ -2,7 +2,6 @@ import express from 'express';
 import {
   SPP_TARGET_MONTHS,
   type MonitoringStatusResponse,
-  type SppTargetMonth,
 } from '../src/types/adm.ts';
 import { errorHandler } from './middleware/errorHandler.ts';
 import {
@@ -17,12 +16,6 @@ import {
 import { DEFAULT_APP_CONFIG, getAppConfig, updateAppConfig } from './services/configService.ts';
 import { countPaidTargetMonths, isBeasiswaStudent } from './services/csvParser.ts';
 import { buildLaporanTerkini } from './services/laporanService.ts';
-import {
-  createManualTransaksi,
-  deleteManualTransaksi,
-  setManualSaldoBsiFallback,
-  updateManualTransaksi,
-} from './services/transaksiTerbaruService.ts';
 import {
   isSentryConfigured,
   isTelegramConfigured,
@@ -43,8 +36,7 @@ import {
   getAllStudents,
   getLastSyncedAt,
   isGoogleSheetsConfigured,
-  updateStudentHer,
-  updateStudentPayments,
+  READ_ONLY_SPREADSHEET_ERROR,
 } from './services/sheetsService.ts';
 
 export function createApp() {
@@ -393,86 +385,18 @@ export function createApp() {
     }
   });
 
-  app.patch('/api/admin/students/:bsi/payments', requireAdminAuth, async (req, res, next) => {
-    try {
-      const bsi = typeof req.params.bsi === 'string' ? req.params.bsi : '';
-      if (!isValidBsiParam(bsi)) {
-        res.status(400).json({ error: 'Nomor BSI tidak valid.' });
-        return;
-      }
-      const rawUpdates = req.body?.payments;
-      if (!rawUpdates || typeof rawUpdates !== 'object') {
-        res.status(400).json({ error: 'Payload payments tidak valid.' });
-        return;
-      }
-
-      const sanitizedUpdates: Partial<Record<SppTargetMonth, string>> = {};
-      let hasAnyUpdate = false;
-
-      for (const month of SPP_TARGET_MONTHS) {
-        if (Object.prototype.hasOwnProperty.call(rawUpdates, month)) {
-          const val = (rawUpdates as Record<string, unknown>)[month];
-          if (typeof val !== 'string') {
-            res.status(400).json({ error: `Nilai status bulan ${month} harus berupa teks.` });
-            return;
-          }
-          sanitizedUpdates[month] = val.trim().slice(0, 60);
-          hasAnyUpdate = true;
-        }
-      }
-
-      if (!hasAnyUpdate) {
-        res.status(400).json({ error: 'Minimal satu bulan (JAN–JUNI) harus disertakan.' });
-        return;
-      }
-
-      const student = await updateStudentPayments(bsi, sanitizedUpdates);
-      const stats = await getAdminStats();
-      res.json({ student, stats });
-    } catch (err) {
-      next(err);
-    }
+  app.patch('/api/admin/students/:bsi/payments', requireAdminAuth, (_req, res) => {
+    res.status(403).json({
+      error: `${READ_ONLY_SPREADSHEET_ERROR} (Data SPP)`,
+      readOnly: true,
+    });
   });
 
-  app.patch('/api/admin/students/:bsi/her', requireAdminAuth, async (req, res, next) => {
-    try {
-      const bsi = typeof req.params.bsi === 'string' ? req.params.bsi : '';
-      if (!isValidBsiParam(bsi)) {
-        res.status(400).json({ error: 'Nomor BSI tidak valid.' });
-        return;
-      }
-      const body = req.body;
-      if (!body || typeof body !== 'object') {
-        res.status(400).json({ error: 'Payload pembaruan HER tidak valid.' });
-        return;
-      }
-
-      const updates: { herKelas?: string; sudahHer?: string; herNaikKelas?: string } = {};
-      let hasAny = false;
-
-      for (const field of ['herKelas', 'sudahHer', 'herNaikKelas'] as const) {
-        if (Object.prototype.hasOwnProperty.call(body, field)) {
-          const val = (body as Record<string, unknown>)[field];
-          if (typeof val !== 'string') {
-            res.status(400).json({ error: `Nilai ${field} harus berupa teks.` });
-            return;
-          }
-          updates[field] = val.trim().slice(0, 80);
-          hasAny = true;
-        }
-      }
-
-      if (!hasAny) {
-        res.status(400).json({ error: 'Minimal satu kolom HER harus disertakan.' });
-        return;
-      }
-
-      const student = await updateStudentHer(bsi, updates);
-      const stats = await getAdminStats();
-      res.json({ student, stats });
-    } catch (err) {
-      next(err);
-    }
+  app.patch('/api/admin/students/:bsi/her', requireAdminAuth, (_req, res) => {
+    res.status(403).json({
+      error: `${READ_ONLY_SPREADSHEET_ERROR} (Data HER Semester)`,
+      readOnly: true,
+    });
   });
 
   app.post('/api/admin/sync', requireAdminAuth, async (_req, res, next) => {
@@ -502,62 +426,32 @@ export function createApp() {
     }
   });
 
-  app.post('/api/admin/laporan-terkini/transaksi', requireAdminAuth, async (req, res, next) => {
-    try {
-      const result = createManualTransaksi(req.body ?? {});
-      if (!result.ok) {
-        res.status(400).json({ error: result.error });
-        return;
-      }
-      const report = await buildLaporanTerkini(false);
-      res.status(201).json({ item: result.item, report });
-    } catch (err) {
-      next(err);
-    }
+  app.post('/api/admin/laporan-terkini/transaksi', requireAdminAuth, (_req, res) => {
+    res.status(403).json({
+      error: `${READ_ONLY_SPREADSHEET_ERROR} (Transaksi Terbaru)`,
+      readOnly: true,
+    });
   });
 
-  app.put('/api/admin/laporan-terkini/transaksi/:id', requireAdminAuth, async (req, res, next) => {
-    try {
-      const id = String(req.params.id ?? '');
-      const result = updateManualTransaksi(id, req.body ?? {});
-      if (!result.ok) {
-        res.status(result.statusCode).json({ error: result.error });
-        return;
-      }
-      const report = await buildLaporanTerkini(false);
-      res.json({ item: result.item, report });
-    } catch (err) {
-      next(err);
-    }
+  app.put('/api/admin/laporan-terkini/transaksi/:id', requireAdminAuth, (_req, res) => {
+    res.status(403).json({
+      error: `${READ_ONLY_SPREADSHEET_ERROR} (Transaksi Terbaru)`,
+      readOnly: true,
+    });
   });
 
-  app.delete('/api/admin/laporan-terkini/transaksi/:id', requireAdminAuth, async (req, res, next) => {
-    try {
-      const id = String(req.params.id ?? '');
-      const result = deleteManualTransaksi(id);
-      if (!result.ok) {
-        res.status(result.statusCode).json({ error: result.error });
-        return;
-      }
-      const report = await buildLaporanTerkini(false);
-      res.json({ deleted: true, report });
-    } catch (err) {
-      next(err);
-    }
+  app.delete('/api/admin/laporan-terkini/transaksi/:id', requireAdminAuth, (_req, res) => {
+    res.status(403).json({
+      error: `${READ_ONLY_SPREADSHEET_ERROR} (Transaksi Terbaru)`,
+      readOnly: true,
+    });
   });
 
-  app.put('/api/admin/laporan-terkini/saldo-bsi', requireAdminAuth, async (req, res, next) => {
-    try {
-      const result = setManualSaldoBsiFallback(req.body?.amountRp, req.body?.note);
-      if (!result.ok) {
-        res.status(400).json({ error: result.error });
-        return;
-      }
-      const report = await buildLaporanTerkini(false);
-      res.json({ saldoBsiFallback: result.saldoBsiFallback, report });
-    } catch (err) {
-      next(err);
-    }
+  app.put('/api/admin/laporan-terkini/saldo-bsi', requireAdminAuth, (_req, res) => {
+    res.status(403).json({
+      error: `${READ_ONLY_SPREADSHEET_ERROR} (Saldo Terkini BSI Kolom J)`,
+      readOnly: true,
+    });
   });
 
   app.put('/api/admin/config', requireAdminAuth, (req, res, next) => {

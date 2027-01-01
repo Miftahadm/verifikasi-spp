@@ -25,10 +25,6 @@ import {
   getLastSyncedAt,
   isGoogleSheetsConfigured,
 } from './sheetsService.ts';
-import {
-  getManualSaldoBsiFallback,
-  listManualTransaksi,
-} from './transaksiTerbaruService.ts';
 
 /**
  * Defensively parses Indonesian currency strings (e.g., "Rp 7,000,000", "-1,000,000", "280500").
@@ -484,29 +480,9 @@ export async function buildLaporanTerkini(forceRefresh = false): Promise<Laporan
 
   derivedTransactions.sort((a, b) => b.date.localeCompare(a.date) || a.nama.localeCompare(b.nama));
 
-  const manualTransactions = listManualTransaksi();
-  const manualSaldoColJFallback = getManualSaldoBsiFallback();
-  const mappedManualRows: LaporanTransaksiRow[] = manualTransactions.map((m) => ({
-    id: m.id,
-    date: m.date,
-    rawDate: m.date,
-    bsi: m.bsi,
-    nama: m.nama,
-    kelas: m.kelas,
-    label: m.label,
-    nominalRp: m.nominalRp,
-    source: 'Manual',
-    status: m.status,
-    type: m.type,
-    category: m.category,
-    note: m.note,
-    editable: true,
-  }));
-
   const liveTransaksiRows = liveTransaksiMatrix ? parseLiveTransaksiRows(liveTransaksiMatrix) : [];
   const usingLiveTransaksi = liveTransaksiRows.length > 0;
-  const sheetTransactions = usingLiveTransaksi ? liveTransaksiRows : derivedTransactions;
-  const activeTransactions = [...mappedManualRows, ...sheetTransactions].sort(
+  const activeTransactions = (usingLiveTransaksi ? liveTransaksiRows : derivedTransactions).sort(
     (a, b) => b.date.localeCompare(a.date) || a.nama.localeCompare(b.nama)
   );
 
@@ -649,8 +625,8 @@ export async function buildLaporanTerkini(forceRefresh = false): Promise<Laporan
     classBreakdown,
     recentTransactions: activeTransactions.slice(0, 60),
     transaksiTerbaru: activeTransactions.slice(0, 400),
-    manualTransactions,
-    manualSaldoColJFallback,
+    manualTransactions: [],
+    manualSaldoColJFallback: null,
     totalDerivedTransactions: activeTransactions.length,
     bsiSync,
     topTunggakan: topTunggakanCandidates.slice(0, 25),

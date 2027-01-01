@@ -1,11 +1,6 @@
 import { AlertCircle, Check, Droplets, ExternalLink, Moon, PenTool, Search, X } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { ThemeMode } from '../App.tsx';
-import {
-  getStudentOverrideOnce,
-  mergeWalsanWithCloudOverride,
-  subscribeStudentOverride,
-} from '../lib/cloudSync.ts';
 import type {
   AppConfig,
   HerBoardingPassSettings,
@@ -174,19 +169,7 @@ export function WalsanSearchView({
     };
   }, [themeMenuOpen]);
 
-  useEffect(() => {
-    if (!activeBsi) return;
-
-    const unsubscribe = subscribeStudentOverride(activeBsi, (override) => {
-      if (baseStudentRef.current && baseStudentRef.current.bsi === activeBsi) {
-        setResult(mergeWalsanWithCloudOverride(baseStudentRef.current, override));
-      }
-    });
-
-    return () => {
-      unsubscribe();
-    };
-  }, [activeBsi]);
+  // Data santri bersifat Read-Only langsung dari database spreadsheet (tanpa override Firestore)
 
   useEffect(() => {
     if (cloudSyncVersion === lastSyncVersionRef.current) return;
@@ -215,15 +198,9 @@ export function WalsanSearchView({
           }
         }
 
-        let override = null;
-        try {
-          override = await getStudentOverrideOnce(data.student.bsi);
-        } catch {
-          // Keep API data if cloud check is offline
-        }
         if (cancelled) return;
         baseStudentRef.current = data.student;
-        setResult(mergeWalsanWithCloudOverride(data.student, override));
+        setResult(data.student);
       } catch {
         // Silent background refresh; preserve visible result on transient failure
       }
@@ -279,15 +256,8 @@ export function WalsanSearchView({
         setPortalProfile(createClientFallbackPortalProfile(data.student));
       }
 
-      let override = null;
-      try {
-        override = await getStudentOverrideOnce(data.student.bsi);
-      } catch {
-        // Fallback smoothly to API/cached student result when offline
-      }
-
       baseStudentRef.current = data.student;
-      setResult(mergeWalsanWithCloudOverride(data.student, override));
+      setResult(data.student);
     } catch {
       baseStudentRef.current = null;
       setResult(null);

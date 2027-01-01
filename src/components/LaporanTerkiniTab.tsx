@@ -307,7 +307,7 @@ export function LaporanTerkiniTab({
             </h2>
             <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-800">
               <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-              {autoRefresh ? 'Auto-update 30 dtk' : 'Manual'}
+              {autoRefresh ? 'Read-Only · Auto 30 dtk' : 'Read-Only · Manual'}
             </span>
           </div>
           <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500">
@@ -396,12 +396,9 @@ export function LaporanTerkiniTab({
         })}
       </div>
 
-      {/* Dashboard & CRUD Rangkuman "Transaksi Terbaru" */}
+      {/* Dashboard Rangkuman "Transaksi Terbaru" (Read-Only Spreadsheet) */}
       <TransaksiTerbaruDashboard
-        token={token}
         report={report}
-        onReportUpdated={(nextReport) => setReport(nextReport)}
-        onAuthExpired={onAuthExpired}
         onNotice={onNotice}
       />
 

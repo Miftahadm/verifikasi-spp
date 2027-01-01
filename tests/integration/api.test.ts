@@ -114,7 +114,7 @@ describe('adm 2027 API Integration Tests (Walsan & Admin)', () => {
     adminToken = newLogin.body.token;
   });
 
-  it('allows authenticated Admin to update JAN-JUNI SPP and customize UI config', async () => {
+  it('enforces Read-Only 403 on SPP writes while allowing UI config customization', async () => {
     const patchRes = await request(app)
       .patch('/api/admin/students/00220111120/payments')
       .set('Authorization', `Bearer ${adminToken}`)
@@ -125,15 +125,13 @@ describe('adm 2027 API Integration Tests (Walsan & Admin)', () => {
         },
       });
 
-    expect(patchRes.status).toBe(200);
-    expect(patchRes.body.student.payments.JAN).toBe('2027.01.15');
-    expect(patchRes.body.student.payments.FEB).toBe('2027.02.14');
+    expect(patchRes.status).toBe(403);
+    expect(patchRes.body.readOnly).toBe(true);
 
-    // Verify Walsan search immediately reflects the Admin write
+    // Verify Walsan search still reflects original spreadsheet data untouched
     const walsanVerify = await request(app).get('/api/walsan/search?bsi=00220111120');
     expect(walsanVerify.status).toBe(200);
-    expect(walsanVerify.body.student.payments.JAN).toBe('2027.01.15');
-    expect(walsanVerify.body.student.payments.FEB).toBe('2027.02.14');
+    expect(walsanVerify.body.student.payments.JAN).toBe('2026/12/29');
 
     // Update UI config + Look toggle + menuVisibility and verify public config endpoint reflects update
     const cfgPut = await request(app)
@@ -163,7 +161,7 @@ describe('adm 2027 API Integration Tests (Walsan & Admin)', () => {
     expect(cfgPublic.body.menuVisibility.pembelajaran).toBe(true);
   });
 
-  it('blocks unauthenticated HER writes and allows authenticated Admin to update HER Semester fields', async () => {
+  it('blocks unauthenticated (401) and authenticated (403 Read-Only) HER Semester writes', async () => {
     const unauthHer = await request(app)
       .patch('/api/admin/students/00220111045/her')
       .send({ sudahHer: 'Sudah HER' });
@@ -178,17 +176,8 @@ describe('adm 2027 API Integration Tests (Walsan & Admin)', () => {
         herNaikKelas: 'Sudah',
       });
 
-    expect(patchHerRes.status).toBe(200);
-    expect(patchHerRes.body.student.bsi).toBe('00220111045');
-    expect(patchHerRes.body.student.sudahHer).toBe('Sudah HER');
-    expect(patchHerRes.body.student.herKelas).toBe('4,020,000');
-    expect(patchHerRes.body.student.herNaikKelas).toBe('Sudah');
-
-    const walsanHerVerify = await request(app).get('/api/walsan/search?bsi=00220111045');
-    expect(walsanHerVerify.status).toBe(200);
-    expect(walsanHerVerify.body.student.sudahHer).toBe('Sudah HER');
-    expect(walsanHerVerify.body.student.herKelas).toBe('4,020,000');
-    expect(walsanHerVerify.body.student.herNaikKelas).toBe('Sudah');
+    expect(patchHerRes.status).toBe(403);
+    expect(patchHerRes.body.readOnly).toBe(true);
   });
 
   it('provides read-only Portal Santri data on BSI lookup and allows authenticated Admin updates', async () => {
@@ -291,17 +280,11 @@ describe('adm 2027 API Integration Tests (Walsan & Admin)', () => {
     expect(portalAfterReset.body.profile.perizinan).toEqual([]);
     expect(portalAfterReset.body.profile.dailySchedule).toEqual([]);
 
-    // Verify financial (SPP, SiCashless) and HER Boarding Pass data were NOT touched
+    // Verify financial (SPP, SiCashless) and HER Boarding Pass data remained strictly from spreadsheet
     const walsanFinancial = await request(app).get('/api/walsan/search?bsi=00220111120');
     expect(walsanFinancial.status).toBe(200);
-    expect(walsanFinancial.body.student.payments.JAN).toBe('2027.01.15');
+    expect(walsanFinancial.body.student.payments.JAN).toBe('2026/12/29');
     expect(walsanFinancial.body.student.siCashless).toBe('01100984');
-
-    const walsanBoarding = await request(app).get('/api/walsan/search?bsi=00220111045');
-    expect(walsanBoarding.status).toBe(200);
-    expect(walsanBoarding.body.student.sudahHer).toBe('Sudah HER');
-    expect(walsanBoarding.body.student.herKelas).toBe('4,020,000');
-    expect(walsanBoarding.body.student.herNaikKelas).toBe('Sudah');
   });
 
   it('imports JSON Disiplin from Adm. Ngajar into Buku Konseling, Adab, Prestasi & Tahfidz Santri', async () => {
@@ -461,7 +444,7 @@ describe('adm 2027 API Integration Tests (Walsan & Admin)', () => {
       .patch('/api/admin/students/ab/payments')
       .set('Authorization', `Bearer ${adminToken}`)
       .send({ payments: { JAN: '2027.01.01' } });
-    expect(shortPayRes.status).toBe(400);
+    expect(shortPayRes.status).toBe(403);
 
     // Protocol-relative and javascript: URLs neutralized in quickActions
     const cfgRes = await request(app)
@@ -548,7 +531,7 @@ describe('adm 2027 API Integration Tests (Walsan & Admin)', () => {
     expect(reportRes.headers['cache-control']).toBe('private, no-store');
   });
 
-  it('supports authenticated CRUD for Transaksi Terbaru and manual BSI Column J reference', async () => {
+  it('enforces Read-Only 403 on Transaksi Terbaru and manual BSI Column J endpoints', async () => {
     const unauthPost = await request(app)
       .post('/api/admin/laporan-terkini/transaksi')
       .send({ date: '2026-12-30', type: 'pengeluaran', category: 'Operasional', label: 'Tes', nominalRp: 100000 });
@@ -564,42 +547,28 @@ describe('adm 2027 API Integration Tests (Walsan & Admin)', () => {
         nama: 'PLN Asrama',
         label: 'Bayar listrik gedung utama',
         nominalRp: 4500000,
-        note: 'Invoice PLN Des',
       });
-    expect(createRes.status).toBe(201);
-    const createdId = createRes.body.item.id;
-    expect(createRes.body.item.category).toBe('Listrik, Air & Internet');
-    expect(
-      createRes.body.report.transaksiTerbaru.some(
-        (r: { id: string; editable?: boolean }) => r.id === createdId && r.editable === true
-      )
-    ).toBe(true);
+    expect(createRes.status).toBe(403);
+    expect(createRes.body.readOnly).toBe(true);
 
     const updateRes = await request(app)
-      .put(`/api/admin/laporan-terkini/transaksi/${encodeURIComponent(createdId)}`)
+      .put('/api/admin/laporan-terkini/transaksi/tx-1')
       .set('Authorization', `Bearer ${adminToken}`)
-      .send({
-        nominalRp: 4750000,
-        category: 'Operasional',
-      });
-    expect(updateRes.status).toBe(200);
-    expect(updateRes.body.item.nominalRp).toBe(4750000);
-    expect(updateRes.body.item.category).toBe('Operasional');
+      .send({ nominalRp: 4750000 });
+    expect(updateRes.status).toBe(403);
+    expect(updateRes.body.readOnly).toBe(true);
 
     const saldoRes = await request(app)
       .put('/api/admin/laporan-terkini/saldo-bsi')
       .set('Authorization', `Bearer ${adminToken}`)
-      .send({ amountRp: 125000000, note: 'Saldo BSI Kolom J 31 Des' });
-    expect(saldoRes.status).toBe(200);
-    expect(saldoRes.body.report.manualSaldoColJFallback.amountRp).toBe(125000000);
+      .send({ amountRp: 125000000 });
+    expect(saldoRes.status).toBe(403);
+    expect(saldoRes.body.readOnly).toBe(true);
 
     const delRes = await request(app)
-      .delete(`/api/admin/laporan-terkini/transaksi/${encodeURIComponent(createdId)}`)
+      .delete('/api/admin/laporan-terkini/transaksi/tx-1')
       .set('Authorization', `Bearer ${adminToken}`);
-    expect(delRes.status).toBe(200);
-    expect(delRes.body.deleted).toBe(true);
-    expect(
-      delRes.body.report.manualTransactions.some((m: { id: string }) => m.id === createdId)
-    ).toBe(false);
+    expect(delRes.status).toBe(403);
+    expect(delRes.body.readOnly).toBe(true);
   });
 });

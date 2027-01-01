@@ -11,12 +11,12 @@ import {
   CloudOff,
   Database,
   Download,
-  Edit3,
   Eye,
   EyeOff,
   FileBarChart2,
   KeyRound,
   LayoutGrid,
+  Lock,
   LogOut,
   Plane,
   Plus,
@@ -39,13 +39,9 @@ import {
 import { useFirebase } from '../context/FirebaseContext.tsx';
 import {
   DEFAULT_AGENDA_COUNTDOWN,
-  fetchAllCloudStudentOverrides,
-  mergeStudentWithCloudOverride,
   saveCloudAgendaCountdown,
   saveCloudAppConfig,
-  saveCloudStudentOverride,
   saveCloudSyncHeartbeat,
-  type CloudStudentOverride,
 } from '../lib/cloudSync.ts';
 import { exportCombinedHerBoardingPassPdf } from '../lib/herBoardingPass.ts';
 import {
@@ -57,7 +53,6 @@ import {
   type ButtonLayoutMode,
   type HerBoardingPassSettings,
   type MonitoringStatusResponse,
-  type MonthlyPayments,
   type QuickActionItem,
   type SantriRecord,
 } from '../types/adm.ts';
@@ -82,14 +77,6 @@ interface AdminDashboardProps {
 type AdminTab = 'students' | 'laporan' | 'her' | 'portal' | 'appearance' | 'monitoring';
 
 const PAGE_SIZE = 25;
-
-function todaySheetFormat(): string {
-  const now = new Date();
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, '0');
-  const d = String(now.getDate()).padStart(2, '0');
-  return `${y}.${m}.${d}`;
-}
 
 function isSettled(val: string): boolean {
   const cleaned = val.trim();
@@ -127,25 +114,9 @@ export function AdminDashboard({
   const [page, setPage] = useState(1);
   const [showStudentTable, setShowStudentTable] = useState(false);
   const fetchAbortRef = useRef<AbortController | null>(null);
-  const cloudOverridesCacheRef = useRef<{
-    fetchedAt: number;
-    map: Map<string, CloudStudentOverride>;
-  } | null>(null);
-
-  // Payment editor modal state
-  const [editingStudent, setEditingStudent] = useState<SantriRecord | null>(null);
-  const [togglingLook, setTogglingLook] = useState(false);
-  const [paymentDraft, setPaymentDraft] = useState<MonthlyPayments>({
-    JAN: '',
-    FEB: '',
-    MAR: '',
-    APR: '',
-    MEI: '',
-    JUNI: '',
-  });
-  const [savingPayment, setSavingPayment] = useState(false);
 
   // Appearance customization state
+  const [togglingLook, setTogglingLook] = useState(false);
   const [draftConfig, setDraftConfig] = useState<AppConfig>(config);
   const [savingConfig, setSavingConfig] = useState(false);
 
@@ -187,7 +158,7 @@ export function AdminDashboard({
     return () => window.clearTimeout(timer);
   }, [searchQuery]);
 
-  const fetchStudents = useCallback(async (forceCloudRefresh = false) => {
+  const fetchStudents = useCallback(async () => {
     fetchAbortRef.current?.abort();
     const controller = new AbortController();
     fetchAbortRef.current = controller;
@@ -215,29 +186,8 @@ export function AdminDashboard({
         return;
       }
 
-      let nextStudents = data.students;
-      if (isCloudAdmin) {
-        try {
-          const cache = cloudOverridesCacheRef.current;
-          const cacheValid = !forceCloudRefresh && cache && Date.now() - cache.fetchedAt < 30_000;
-          const overrides = cacheValid
-            ? cache.map
-            : await fetchAllCloudStudentOverrides();
-          if (!cacheValid) {
-            cloudOverridesCacheRef.current = { fetchedAt: Date.now(), map: overrides };
-          }
-          if (overrides.size > 0) {
-            nextStudents = nextStudents.map((item) =>
-              mergeStudentWithCloudOverride(item, overrides.get(item.bsi))
-            );
-          }
-        } catch {
-          // Keep server student list if Firestore list fails transiently
-        }
-      }
-
       if (controller.signal.aborted) return;
-      setStudents(nextStudents);
+      setStudents(data.students);
       setClasses(data.classes);
       setStats(data.stats);
       setPage(1);
@@ -249,7 +199,7 @@ export function AdminDashboard({
         setLoadingStudents(false);
       }
     }
-  }, [token, debouncedSearchQuery, selectedClass, selectedStatus, isCloudAdmin, onLogout]);
+  }, [token, debouncedSearchQuery, selectedClass, selectedStatus, onLogout]);
 
   const fetchMonitoring = useCallback(async () => {
     try {
@@ -279,8 +229,7 @@ export function AdminDashboard({
   useEffect(() => {
     if (cloudSyncVersion !== lastSyncVersionRef.current) {
       lastSyncVersionRef.current = cloudSyncVersion;
-      cloudOverridesCacheRef.current = null;
-      void fetchStudents(true);
+      void fetchStudents();
       setHerRefreshSignal((n) => n + 1);
     }
   }, [cloudSyncVersion, fetchStudents]);
@@ -346,8 +295,7 @@ export function AdminDashboard({
         }
       }
       if (data.stats) setStats(data.stats);
-      cloudOverridesCacheRef.current = null;
-      await fetchStudents(true);
+      await fetchStudents();
       await fetchMonitoring();
       setHerRefreshSignal((n) => n + 1);
       setNotice({
@@ -445,67 +393,7 @@ export function AdminDashboard({
     }
   }
 
-  function openPaymentEditor(student: SantriRecord) {
-    setEditingStudent(student);
-    setPaymentDraft({ ...student.payments });
-  }
-
-  async function handleSavePayments(e: FormEvent) {
-    e.preventDefault();
-    if (!editingStudent) return;
-    setSavingPayment(true);
-    setNotice(null);
-
-    try {
-      const res = await fetch(
-        `/api/admin/students/${encodeURIComponent(editingStudent.bsi)}/payments`,
-        {
-          method: 'PATCH',
-          headers: authHeaders,
-          body: JSON.stringify({ payments: paymentDraft }),
-        }
-      );
-
-      if (res.status === 401) {
-        onLogout();
-        return;
-      }
-
-      const data = (await res.json()) as {
-        student?: SantriRecord;
-        stats?: AdminStatsSummary;
-        error?: string;
-      };
-
-      if (!res.ok || !data.student) {
-        setNotice({ type: 'error', text: data.error || 'Gagal menyimpan pembaruan SPP.' });
-        return;
-      }
-
-      if (isCloudAdmin) {
-        await saveCloudStudentOverride(data.student, stats?.totalStudents ?? students.length);
-      }
-
-      setStudents((prev) =>
-        prev.map((item) => (item.bsi === data.student?.bsi ? data.student : item))
-      );
-      if (data.stats) {
-        setStats(data.stats);
-      }
-      setHerRefreshSignal((n) => n + 1);
-      setEditingStudent(null);
-      setNotice({
-        type: 'success',
-        text: isCloudAdmin
-          ? `Status SPP ${data.student.nama} (${data.student.bsi}) berhasil diperbarui dan disinkronkan ke seluruh perangkat.`
-          : `Status SPP ${data.student.nama} (${data.student.bsi}) berhasil diperbarui secara lokal.`,
-      });
-    } catch {
-      setNotice({ type: 'error', text: 'Kesalahan jaringan saat menyimpan status SPP.' });
-    } finally {
-      setSavingPayment(false);
-    }
-  }
+  // Data SPP bersifat Read-Only: perubahan hanya dilakukan langsung di file spreadsheet.
 
   function handleLogoFileUpload(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -833,7 +721,7 @@ export function AdminDashboard({
             className="text-xl font-semibold tracking-tight text-slate-900 sm:text-2xl dark:text-slate-100"
           />
           <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-            Kelola pembayaran SPP bulanan (Jan–Jun), HER Semester & boarding pass, Portal Santri, antarmuka Walsan, dan pemantauan sistem.
+            Mode Read-Only Spreadsheet — Pantau pembayaran SPP (Jan–Jun), Laporan Terkini, HER Semester &amp; boarding pass. Perubahan data hanya melalui file spreadsheet langsung.
           </p>
         </div>
 
@@ -885,7 +773,7 @@ export function AdminDashboard({
           activeId={activeTab}
           onChange={setActiveTab}
           items={[
-            { id: 'students', label: 'Data & Input SPP (Jan–Jun)', icon: Database },
+            { id: 'students', label: 'Data SPP (Read-Only)', icon: Database },
             { id: 'laporan', label: 'Laporan Terkini', icon: FileBarChart2 },
             { id: 'her', label: 'HER Semester', icon: Plane },
             { id: 'portal', label: 'Portal Santri', icon: BookOpen },
@@ -1078,7 +966,7 @@ export function AdminDashboard({
                 </h3>
                 <p className="text-[11px] text-slate-500">
                   {showStudentTable
-                    ? 'Klik sel bulan atau Edit SPP untuk memperbarui status pembayaran Jan–Jun.'
+                    ? 'Data bersifat Read-Only langsung dari file spreadsheet. Gunakan tombol Sync Data setelah mengubah spreadsheet.'
                     : 'Tampilan tabel diminimalkan secara default. Klik Tampilkan Tabel untuk melihat daftar santri.'}
                 </p>
               </div>
@@ -1114,7 +1002,7 @@ export function AdminDashboard({
                             {m}
                           </th>
                         ))}
-                        <th className="px-4 py-3 text-right font-semibold">Aksi</th>
+                        <th className="px-4 py-3 text-right font-semibold">Mode Data</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
@@ -1146,30 +1034,24 @@ export function AdminDashboard({
                               const ok = isSettled(val);
                               return (
                                 <td key={m} className="px-2 py-3 text-center">
-                                  <button
-                                    type="button"
-                                    onClick={() => openPaymentEditor(student)}
-                                    title={ok ? val : `Input ${m}`}
-                                    className={`inline-flex items-center justify-center rounded-md border px-2 py-1 font-mono text-[11px] tabular-nums transition ${
+                                  <span
+                                    title={ok ? val : `Belum lunas (${m})`}
+                                    className={`inline-flex items-center justify-center rounded-md border px-2 py-1 font-mono text-[11px] tabular-nums ${
                                       ok
-                                        ? 'border-emerald-200 bg-emerald-50 text-emerald-800 hover:border-emerald-400'
-                                        : 'border-slate-200 bg-white text-slate-400 hover:border-teal-600 hover:text-teal-700'
+                                        ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                                        : 'border-slate-200 bg-slate-50 text-slate-400'
                                     }`}
                                   >
                                     {ok ? <Check className="h-3.5 w-3.5" /> : '-'}
-                                  </button>
+                                  </span>
                                 </td>
                               );
                             })}
                             <td className="px-4 py-3 text-right">
-                              <button
-                                type="button"
-                                onClick={() => openPaymentEditor(student)}
-                                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition hover:border-teal-600 hover:text-teal-700"
-                              >
-                                <Edit3 className="h-3.5 w-3.5" />
-                                <span>Edit SPP</span>
-                              </button>
+                              <span className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-medium text-slate-500">
+                                <Lock className="h-3 w-3" />
+                                <span>Read-Only</span>
+                              </span>
                             </td>
                           </tr>
                         ))
@@ -1757,113 +1639,7 @@ export function AdminDashboard({
         </section>
       )}
 
-      {/* Payment Editor Modal */}
-      {editingStudent && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs"
-          role="dialog"
-          aria-modal="true"
-        >
-          <div className="animate-fade-up w-full max-w-xl rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
-            <div className="flex items-start justify-between gap-4 border-b border-slate-100 pb-4">
-              <div>
-                <p className="font-mono text-xs text-teal-700 tabular-nums">
-                  {editingStudent.kelas} · BSI {editingStudent.bsi}
-                </p>
-                <h2 className="mt-1 text-lg font-semibold text-slate-900">
-                  {editingStudent.nama}
-                </h2>
-              </div>
-              <button
-                type="button"
-                onClick={() => setEditingStudent(null)}
-                aria-label="Tutup editor SPP"
-                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
-            <form onSubmit={handleSavePayments} className="mt-5 space-y-4">
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                {SPP_TARGET_MONTHS.map((month) => {
-                  const val = paymentDraft[month];
-                  const settled = isSettled(val);
-
-                  return (
-                    <div
-                      key={month}
-                      className="rounded-xl border border-slate-200 bg-slate-50/60 p-3"
-                    >
-                      <div className="flex items-center justify-between">
-                        <label className="text-xs font-semibold text-slate-800">{month}</label>
-                        {settled && <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />}
-                      </div>
-                      <input
-                        type="text"
-                        value={val}
-                        onChange={(e) =>
-                          setPaymentDraft((prev) => ({ ...prev, [month]: e.target.value }))
-                        }
-                        placeholder="Kosong = belum lunas"
-                        className="mt-2 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs text-slate-900 focus:border-teal-700 focus:outline-none"
-                      />
-                      <div className="mt-2 flex flex-wrap gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setPaymentDraft((prev) => ({
-                              ...prev,
-                              [month]: todaySheetFormat(),
-                            }))
-                          }
-                          className="rounded border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-medium text-slate-600 hover:border-teal-600 hover:text-teal-700"
-                        >
-                          Hari Ini
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setPaymentDraft((prev) => ({ ...prev, [month]: 'LILLAH' }))
-                          }
-                          className="rounded border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-medium text-slate-600 hover:border-teal-600 hover:text-teal-700"
-                        >
-                          LILLAH
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setPaymentDraft((prev) => ({ ...prev, [month]: '' }))}
-                          className="rounded border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-medium text-slate-500 hover:border-rose-300 hover:text-rose-700"
-                        >
-                          Reset
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-
-              <div className="flex items-center justify-end gap-2 border-t border-slate-100 pt-4">
-                <button
-                  type="button"
-                  onClick={() => setEditingStudent(null)}
-                  className="rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
-                >
-                  Batal
-                </button>
-                <button
-                  type="submit"
-                  disabled={savingPayment}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-teal-700 px-4 py-2 text-xs font-semibold text-white transition hover:bg-teal-800 disabled:opacity-60"
-                >
-                  <Save className="h-3.5 w-3.5" />
-                  <span>{savingPayment ? 'Menyimpan...' : 'Simpan Pembayaran'}</span>
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+      {/* Spreadsheet Read-Only Notice: Data SPP tidak dapat diedit dari aplikasi */}
 
     </main>
   );

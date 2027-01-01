@@ -2,25 +2,19 @@ import {
   AlertCircle,
   CheckCircle2,
   Cloud,
-  Edit3,
   Eye,
   FileSpreadsheet,
   FileText,
   ImageDown,
   Lock,
   Plane,
-  Save,
   Search,
   SlidersHorizontal,
-  X,
 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useFirebase } from '../context/FirebaseContext.tsx';
 import {
-  fetchAllCloudStudentOverrides,
-  mergeStudentWithCloudOverride,
   saveCloudHerPassSettings,
-  saveCloudStudentOverride,
   saveCloudSyncHeartbeat,
 } from '../lib/cloudSync.ts';
 import {
@@ -40,7 +34,6 @@ import type {
   AdminStudentsResponse,
   HerBoardingPassSettings,
   HerBoardingPassTheme,
-  HerUpdatePayload,
   SantriRecord,
 } from '../types/adm.ts';
 import { HerBoardingPassModal } from './HerBoardingPassModal.tsx';
@@ -64,7 +57,6 @@ export function HerSemesterTab({
   cloudSyncVersion,
   passSettings,
   onPassSettingsChange,
-  onStudentUpdated,
   onNotice,
   onAuthExpired,
 }: HerSemesterTabProps) {
@@ -85,15 +77,6 @@ export function HerSemesterTab({
   const savePassTimerRef = useRef<number | null>(null);
   const lastCloudVersionRef = useRef<number>(cloudSyncVersion);
   const studentCountRef = useRef<number>(0);
-
-  // Edit HER Modal
-  const [editingStudent, setEditingStudent] = useState<SantriRecord | null>(null);
-  const [herDraft, setHerDraft] = useState<Required<HerUpdatePayload>>({
-    sudahHer: '',
-    herKelas: '',
-    herNaikKelas: '',
-  });
-  const [savingHer, setSavingHer] = useState(false);
 
   // Preview Boarding Pass Modal & Export busy states
   const [previewStudent, setPreviewStudent] = useState<SantriRecord | null>(null);
@@ -129,28 +112,14 @@ export function HerSemesterTab({
         return;
       }
 
-      let nextStudents = data.students;
-      if (isCloudAdmin) {
-        try {
-          const overrides = await fetchAllCloudStudentOverrides();
-          if (overrides.size > 0) {
-            nextStudents = nextStudents.map((item) =>
-              mergeStudentWithCloudOverride(item, overrides.get(item.bsi))
-            );
-          }
-        } catch {
-          // Retain server list if Firestore list fails transiently
-        }
-      }
-
-      setStudents(nextStudents);
+      setStudents(data.students);
       setClasses(data.classes);
     } catch {
       onNotice({ type: 'error', text: 'Gagal menghubungi server untuk memuat data HER.' });
     } finally {
       setLoading(false);
     }
-  }, [token, isCloudAdmin, onAuthExpired, onNotice]);
+  }, [token, onAuthExpired, onNotice]);
 
   useEffect(() => {
     void loadAllStudents();
@@ -243,70 +212,7 @@ export function HerSemesterTab({
     return parts.length > 0 ? parts.join(', ') : 'Semua Santri';
   }, [selectedClass, herFilter, searchQuery]);
 
-  function openHerEditor(student: SantriRecord) {
-    setEditingStudent(student);
-    setHerDraft({
-      sudahHer: student.sudahHer,
-      herKelas: student.herKelas,
-      herNaikKelas: student.herNaikKelas,
-    });
-  }
-
-  async function handleSaveHer(e: FormEvent) {
-    e.preventDefault();
-    if (!editingStudent) return;
-    setSavingHer(true);
-
-    try {
-      const res = await fetch(
-        `/api/admin/students/${encodeURIComponent(editingStudent.bsi)}/her`,
-        {
-          method: 'PATCH',
-          headers: {
-            Authorization: `Bearer ${token}`,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify(herDraft),
-        }
-      );
-
-      if (res.status === 401) {
-        onAuthExpired();
-        return;
-      }
-
-      const data = (await res.json()) as {
-        student?: SantriRecord;
-        stats?: AdminStatsSummary;
-        error?: string;
-      };
-
-      if (!res.ok || !data.student) {
-        onNotice({ type: 'error', text: data.error || 'Gagal menyimpan pembaruan HER Semester.' });
-        return;
-      }
-
-      if (isCloudAdmin) {
-        await saveCloudStudentOverride(data.student, students.length);
-      }
-
-      setStudents((prev) =>
-        prev.map((item) => (item.bsi === data.student?.bsi ? data.student : item))
-      );
-      onStudentUpdated(data.student, data.stats);
-      setEditingStudent(null);
-      onNotice({
-        type: 'success',
-        text: isCloudAdmin
-          ? `Data HER Semester ${data.student.nama} (${data.student.bsi}) berhasil diperbarui dan disinkronkan online.`
-          : `Data HER Semester ${data.student.nama} (${data.student.bsi}) berhasil diperbarui.`,
-      });
-    } catch {
-      onNotice({ type: 'error', text: 'Kesalahan jaringan saat menyimpan status HER.' });
-    } finally {
-      setSavingHer(false);
-    }
-  }
+  // Data HER Semester bersifat Read-Only: perubahan hanya dilakukan langsung melalui file spreadsheet.
 
   async function handleExportExcel() {
     if (filteredStudents.length === 0) {
@@ -797,14 +703,10 @@ export function HerSemesterTab({
 
                       <td className="px-4 py-3 text-right">
                         <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => openHerEditor(student)}
-                            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition hover:border-teal-600 hover:text-teal-700"
-                          >
-                            <Edit3 className="h-3.5 w-3.5" />
-                            <span>Edit HER</span>
-                          </button>
+                          <span className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-medium text-slate-500">
+                            <Lock className="h-3 w-3" />
+                            <span>Read-Only</span>
+                          </span>
 
                           <button
                             type="button"
@@ -892,124 +794,7 @@ export function HerSemesterTab({
         )}
       </div>
 
-      {/* Edit HER Semester Modal */}
-      {editingStudent && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs"
-          role="dialog"
-          aria-modal="true"
-        >
-          <div className="animate-fade-up w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
-            <div className="flex items-start justify-between gap-4 border-b border-slate-100 pb-4">
-              <div>
-                <p className="font-mono text-xs text-teal-700 tabular-nums">
-                  {editingStudent.kelas} · BSIVA {editingStudent.bsi}
-                </p>
-                <h2 className="mt-1 text-lg font-semibold text-slate-900">
-                  Kelola HER Semester — {editingStudent.nama}
-                </h2>
-              </div>
-              <button
-                type="button"
-                onClick={() => setEditingStudent(null)}
-                aria-label="Tutup editor HER"
-                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
-            <form onSubmit={handleSaveHer} className="mt-5 space-y-4">
-              <div>
-                <label className="block text-xs font-semibold text-slate-800">
-                  Status HER (Kolom SUDAH HER)
-                </label>
-                <input
-                  type="text"
-                  value={herDraft.sudahHer}
-                  onChange={(e) => setHerDraft((prev) => ({ ...prev, sudahHer: e.target.value }))}
-                  placeholder="Contoh: Sudah HER, Lunas Juli, atau Belum HER"
-                  className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-xs text-slate-900 focus:border-teal-700 focus:outline-none"
-                />
-                <div className="mt-2 flex flex-wrap gap-1.5">
-                  {['Sudah HER', 'Lunas Juli', 'Lunas', 'Belum HER'].map((preset) => (
-                    <button
-                      key={preset}
-                      type="button"
-                      onClick={() => setHerDraft((prev) => ({ ...prev, sudahHer: preset }))}
-                      className="rounded border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:border-teal-600 hover:text-teal-700"
-                    >
-                      {preset}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-800">
-                  Keterangan / Nominal HER Kelas
-                </label>
-                <input
-                  type="text"
-                  value={herDraft.herKelas}
-                  onChange={(e) => setHerDraft((prev) => ({ ...prev, herKelas: e.target.value }))}
-                  placeholder="Contoh: 4,020,000 atau 0"
-                  className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-xs text-slate-900 focus:border-teal-700 focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-800">
-                  HER Naik Kelas
-                </label>
-                <input
-                  type="text"
-                  value={herDraft.herNaikKelas}
-                  onChange={(e) =>
-                    setHerDraft((prev) => ({ ...prev, herNaikKelas: e.target.value }))
-                  }
-                  placeholder="Contoh: Sudah"
-                  className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-xs text-slate-900 focus:border-teal-700 focus:outline-none"
-                />
-                <div className="mt-2 flex flex-wrap gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => setHerDraft((prev) => ({ ...prev, herNaikKelas: 'Sudah' }))}
-                    className="rounded border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:border-teal-600 hover:text-teal-700"
-                  >
-                    Sudah
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setHerDraft((prev) => ({ ...prev, herNaikKelas: '' }))}
-                    className="rounded border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-500 hover:border-rose-300 hover:text-rose-700"
-                  >
-                    Kosongkan
-                  </button>
-                </div>
-              </div>
-
-              <div className="flex items-center justify-end gap-2 border-t border-slate-100 pt-4">
-                <button
-                  type="button"
-                  onClick={() => setEditingStudent(null)}
-                  className="rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
-                >
-                  Batal
-                </button>
-                <button
-                  type="submit"
-                  disabled={savingHer}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-teal-700 px-4 py-2 text-xs font-semibold text-white transition hover:bg-teal-800 disabled:opacity-60"
-                >
-                  <Save className="h-3.5 w-3.5" />
-                  <span>{savingHer ? 'Menyimpan...' : 'Simpan Data HER'}</span>
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+      {/* Read-Only Spreadsheet: Edit HER dinonaktifkan */}
 
       {/* Boarding Pass Preview & JPEG Download Modal */}
       <HerBoardingPassModal

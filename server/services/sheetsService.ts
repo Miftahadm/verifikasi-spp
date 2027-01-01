@@ -7,14 +7,12 @@ import {
   SPP_TARGET_MONTHS,
   type AdminStatsSummary,
   type HerUpdatePayload,
-  type MonthlyPayments,
   type SantriRecord,
   type SppTargetMonth,
   type WalsanSantriResult,
 } from '../../src/types/adm.ts';
 import { MemoryCache } from './cache.ts';
 import {
-  columnIndexToLetter,
   countPaidTargetMonths,
   isBeasiswaStudent,
   isMonthSettled,
@@ -180,23 +178,21 @@ function createSheetsClient() {
   const auth = new google.auth.JWT({
     email,
     key: privateKey,
-    scopes: ['https://www.googleapis.com/auth/spreadsheets'],
+    scopes: ['https://www.googleapis.com/auth/spreadsheets.readonly'],
   });
 
   return google.sheets({ version: 'v4', auth });
 }
 
-function getSheetRange(): string {
-  return process.env.GOOGLE_SHEETS_RANGE?.trim() || 'Sheet1!A:AQ';
+export const READ_ONLY_SPREADSHEET_ERROR =
+  'Mode Read-Only aktif: Perubahan data hanya dapat dilakukan langsung melalui file spreadsheet.';
+
+function createReadOnlyError(): Error & { statusCode: number } {
+  return Object.assign(new Error(READ_ONLY_SPREADSHEET_ERROR), { statusCode: 403 });
 }
 
-function getSheetTabPrefix(): string {
-  const range = getSheetRange();
-  const bangIdx = range.indexOf('!');
-  if (bangIdx > 0) {
-    return `${range.slice(0, bangIdx)}!`;
-  }
-  return '';
+function getSheetRange(): string {
+  return process.env.GOOGLE_SHEETS_RANGE?.trim() || 'Sheet1!A:AQ';
 }
 
 function loadLocalStoreOrCsv(): PersistedSheetState {
@@ -424,163 +420,17 @@ export async function findStudentByBsi(rawQuery: string): Promise<WalsanSantriRe
 }
 
 export async function updateStudentPayments(
-  bsiInput: string,
-  updates: Partial<Record<SppTargetMonth, string>>
+  _bsiInput: string,
+  _updates: Partial<Record<SppTargetMonth, string>>
 ): Promise<SantriRecord> {
-  const normalizedBsi = normalizeBsi(bsiInput);
-  const state = await getSheetState(false);
-  const targetIndex = state.students.findIndex((s) => normalizeBsi(s.bsi) === normalizedBsi);
-
-  if (targetIndex === -1) {
-    throw Object.assign(new Error(`Santri dengan nomor BSI ${bsiInput} tidak ditemukan.`), {
-      statusCode: 404,
-    });
-  }
-
-  const target = state.students[targetIndex];
-  const nextPayments: MonthlyPayments = { ...target.payments };
-  const sheetUpdates: Array<{ range: string; values: string[][] }> = [];
-  const prefix = getSheetTabPrefix();
-
-  const defaultColByMonth: Record<SppTargetMonth, number> = {
-    JAN: 25,
-    FEB: 26,
-    MAR: 27,
-    APR: 28,
-    MEI: 29,
-    JUNI: 30,
-  };
-
-  for (const month of SPP_TARGET_MONTHS) {
-    if (Object.prototype.hasOwnProperty.call(updates, month) && updates[month] !== undefined) {
-      const cleanedVal = String(updates[month]).trim().slice(0, 60);
-      nextPayments[month] = cleanedVal;
-      const colIdx = state.colIndices[month] ?? defaultColByMonth[month];
-      const colLetter = columnIndexToLetter(colIdx);
-      sheetUpdates.push({
-        range: `${prefix}${colLetter}${target.rowIndex}`,
-        values: [[cleanedVal]],
-      });
-    }
-  }
-
-  if (isGoogleSheetsConfigured() && sheetUpdates.length > 0) {
-    const spreadsheetId = process.env.GOOGLE_SHEETS_ID?.trim() || '';
-    const sheets = createSheetsClient();
-    await sheets.spreadsheets.values.batchUpdate({
-      spreadsheetId,
-      requestBody: {
-        valueInputOption: 'USER_ENTERED',
-        data: sheetUpdates,
-      },
-    });
-  }
-
-  const updatedStudent: SantriRecord = {
-    ...target,
-    payments: nextPayments,
-  };
-
-  const nextStudents = [...state.students];
-  nextStudents[targetIndex] = updatedStudent;
-
-  const nextState: PersistedSheetState = {
-    ...state,
-    students: nextStudents,
-    lastSyncedAt: new Date().toISOString(),
-  };
-
-  saveLocalStore(nextState);
-  dataCache.set(CACHE_KEY_DATA, nextState, CACHE_TTL_MS);
-  dataCache.set(INDEX_CACHE_KEY, buildStudentIndexes(nextState.students), CACHE_TTL_MS);
-  dataCache.invalidate(CACHE_KEY_STATS);
-
-  return updatedStudent;
+  throw createReadOnlyError();
 }
 
 export async function updateStudentHer(
-  bsiInput: string,
-  updates: HerUpdatePayload
+  _bsiInput: string,
+  _updates: HerUpdatePayload
 ): Promise<SantriRecord> {
-  const normalizedBsi = normalizeBsi(bsiInput);
-  const state = await getSheetState(false);
-  const targetIndex = state.students.findIndex((s) => normalizeBsi(s.bsi) === normalizedBsi);
-
-  if (targetIndex === -1) {
-    throw Object.assign(new Error(`Santri dengan nomor BSI ${bsiInput} tidak ditemukan.`), {
-      statusCode: 404,
-    });
-  }
-
-  const target = state.students[targetIndex];
-  const sheetUpdates: Array<{ range: string; values: string[][] }> = [];
-  const prefix = getSheetTabPrefix();
-
-  let nextHerKelas = target.herKelas;
-  let nextSudahHer = target.sudahHer;
-  let nextHerNaikKelas = target.herNaikKelas;
-
-  if (typeof updates.herKelas === 'string') {
-    nextHerKelas = updates.herKelas.trim().slice(0, 80);
-    const colIdx = state.colIndices['HER KELAS'] ?? 2;
-    sheetUpdates.push({
-      range: `${prefix}${columnIndexToLetter(colIdx)}${target.rowIndex}`,
-      values: [[nextHerKelas]],
-    });
-  }
-
-  if (typeof updates.sudahHer === 'string') {
-    nextSudahHer = updates.sudahHer.trim().slice(0, 80);
-    const colIdx = state.colIndices['SUDAH HER'] ?? state.colIndices['HER SEMESTER'] ?? 37;
-    sheetUpdates.push({
-      range: `${prefix}${columnIndexToLetter(colIdx)}${target.rowIndex}`,
-      values: [[nextSudahHer]],
-    });
-  }
-
-  if (typeof updates.herNaikKelas === 'string') {
-    nextHerNaikKelas = updates.herNaikKelas.trim().slice(0, 80);
-    const colIdx = state.colIndices['HER NAIK KELAS'] ?? 38;
-    sheetUpdates.push({
-      range: `${prefix}${columnIndexToLetter(colIdx)}${target.rowIndex}`,
-      values: [[nextHerNaikKelas]],
-    });
-  }
-
-  if (isGoogleSheetsConfigured() && sheetUpdates.length > 0) {
-    const spreadsheetId = process.env.GOOGLE_SHEETS_ID?.trim() || '';
-    const sheets = createSheetsClient();
-    await sheets.spreadsheets.values.batchUpdate({
-      spreadsheetId,
-      requestBody: {
-        valueInputOption: 'USER_ENTERED',
-        data: sheetUpdates,
-      },
-    });
-  }
-
-  const updatedStudent: SantriRecord = {
-    ...target,
-    herKelas: nextHerKelas,
-    sudahHer: nextSudahHer,
-    herNaikKelas: nextHerNaikKelas,
-  };
-
-  const nextStudents = [...state.students];
-  nextStudents[targetIndex] = updatedStudent;
-
-  const nextState: PersistedSheetState = {
-    ...state,
-    students: nextStudents,
-    lastSyncedAt: new Date().toISOString(),
-  };
-
-  saveLocalStore(nextState);
-  dataCache.set(CACHE_KEY_DATA, nextState, CACHE_TTL_MS);
-  dataCache.set(INDEX_CACHE_KEY, buildStudentIndexes(nextState.students), CACHE_TTL_MS);
-  dataCache.invalidate(CACHE_KEY_STATS);
-
-  return updatedStudent;
+  throw createReadOnlyError();
 }
 
 export async function getAdminStats(): Promise<AdminStatsSummary> {
