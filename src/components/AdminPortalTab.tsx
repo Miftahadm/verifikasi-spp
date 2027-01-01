@@ -458,6 +458,19 @@ export function AdminPortalTab({
     e.target.value = '';
     if (!file) return;
 
+    const lowerName = file.name.toLowerCase();
+    const isAllowedType =
+      lowerName.endsWith('.json') ||
+      file.type === 'application/json' ||
+      file.type === 'text/plain';
+    if (!isAllowedType) {
+      onNotice({
+        type: 'error',
+        text: 'Format file tidak diizinkan. Unggah file berekstensi .json dari ekspor Adm. Ngajar.',
+      });
+      return;
+    }
+
     if (file.size > 1_500_000) {
       onNotice({
         type: 'error',

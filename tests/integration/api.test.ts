@@ -571,4 +571,46 @@ describe('adm 2027 API Integration Tests (Walsan & Admin)', () => {
     expect(delRes.status).toBe(403);
     expect(delRes.body.readOnly).toBe(true);
   });
+
+  it('enforces CSP header, blocks cross-origin mutations, monitors failed logins, and caps Disiplin uploads', async () => {
+    const isolatedApp = createApp();
+
+    // Baseline CSP header present without breaking iframe embedding
+    const healthRes = await request(isolatedApp).get('/api/health');
+    expect(healthRes.headers['content-security-policy']).toBe(
+      "base-uri 'self'; object-src 'none'; form-action 'self';"
+    );
+    expect(healthRes.headers['x-frame-options']).toBeUndefined();
+
+    // Cross-origin state-changing request rejected with 403
+    const csrfRes = await request(isolatedApp)
+      .post('/api/admin/login')
+      .set('Origin', 'https://evil.example')
+      .send({ passcode: '2011' });
+    expect(csrfRes.status).toBe(403);
+
+    // Trigger 2 failed logins to verify monitoring tracks counts without leaking passcodes
+    await request(isolatedApp).post('/api/admin/login').send({ passcode: 'rahasia-salah-1' });
+    await request(isolatedApp).post('/api/admin/login').send({ passcode: 'rahasia-salah-2' });
+
+    const monRes = await request(isolatedApp)
+      .get('/api/admin/monitoring')
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(monRes.status).toBe(200);
+    expect(monRes.body.failedLoginCount24h).toBeGreaterThanOrEqual(2);
+    expect(monRes.body.lockedIpsCount).toBeGreaterThanOrEqual(1);
+    expect(monRes.body.csrfBlockedCount24h).toBeGreaterThanOrEqual(1);
+    expect(JSON.stringify(monRes.body.recentSecurityEvents)).not.toContain('rahasia-salah');
+
+    // Reject oversized JSON Disiplin batch (> 2000 entries)
+    const oversizedStudents = Array.from({ length: 2001 }, (_, i) => ({
+      bsi: String(10000000000 + i),
+      adabNote: 'Tes batas',
+    }));
+    const oversizedRes = await request(isolatedApp)
+      .post('/api/admin/portal/import-disiplin')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ students: oversizedStudents });
+    expect(oversizedRes.status).toBe(400);
+  });
 });

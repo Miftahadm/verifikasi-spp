@@ -98,6 +98,21 @@ export interface AuthStatusResponse {
   envPasscodeActive: boolean;
 }
 
+export type SecurityEventType =
+  | 'login_failed'
+  | 'login_locked'
+  | 'login_success'
+  | 'pw_change_failed'
+  | 'csrf_blocked';
+
+export interface SecurityEventRecord {
+  id: string;
+  type: SecurityEventType;
+  source: string;
+  detail: string;
+  timestamp: string;
+}
+
 export interface MonitoringStatusResponse {
   dataSource: 'google-sheets' | 'csv-cache';
   sheetsConfigured: boolean;
@@ -106,6 +121,10 @@ export interface MonitoringStatusResponse {
   totalStudents: number;
   sentryConfigured: boolean;
   telegramConfigured: boolean;
+  failedLoginCount24h?: number;
+  lockedIpsCount?: number;
+  csrfBlockedCount24h?: number;
+  recentSecurityEvents?: SecurityEventRecord[];
 }
 
 export interface AdminStatsSummary {

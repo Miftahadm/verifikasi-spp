@@ -2,6 +2,8 @@ import express from 'express';
 import {
   SPP_TARGET_MONTHS,
   type MonitoringStatusResponse,
+  type SecurityEventRecord,
+  type SecurityEventType,
 } from '../src/types/adm.ts';
 import { errorHandler } from './middleware/errorHandler.ts';
 import {
@@ -53,12 +55,153 @@ export function createApp() {
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
     res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
+    res.setHeader(
+      'Content-Security-Policy',
+      "base-uri 'self'; object-src 'none'; form-action 'self';"
+    );
     next();
   });
 
   // Never cache private admin responses
   app.use('/api/admin', (_req, res, next) => {
     res.setHeader('Cache-Control', 'private, no-store');
+    next();
+  });
+
+  // Bounded in-memory security event log (never records passcodes or tokens)
+  const MAX_SECURITY_EVENTS = 50;
+  const ONE_DAY_MS = 24 * 60 * 60_000;
+  const securityEvents: SecurityEventRecord[] = [];
+  let securityEventSeq = 1;
+
+  const maskIp = (ip: string): string => {
+    const clean = (ip || 'unknown').replace(/^::ffff:/, '').trim();
+    if (clean.includes('.')) {
+      const parts = clean.split('.');
+      if (parts.length === 4) {
+        return `${parts[0]}.${parts[1]}.${parts[2]}.*`;
+      }
+    }
+    if (clean.includes(':')) {
+      const parts = clean.split(':').filter(Boolean);
+      return `${parts.slice(0, 3).join(':')}:*`;
+    }
+    return clean.slice(0, 24);
+  };
+
+  const recordSecurityEvent = (
+    type: SecurityEventType,
+    ip: string,
+    detail: string
+  ) => {
+    const record: SecurityEventRecord = {
+      id: `sec-${securityEventSeq++}`,
+      type,
+      source: maskIp(ip),
+      detail,
+      timestamp: new Date().toISOString(),
+    };
+    securityEvents.unshift(record);
+    if (securityEvents.length > MAX_SECURITY_EVENTS) {
+      securityEvents.length = MAX_SECURITY_EVENTS;
+    }
+    if (type !== 'login_success') {
+      console.warn(`[security] ${type} (${record.source}): ${detail}`);
+    }
+  };
+
+  const getSecuritySummary = () => {
+    const cutoff = Date.now() - ONE_DAY_MS;
+    let failedLoginCount24h = 0;
+    let csrfBlockedCount24h = 0;
+    for (const ev of securityEvents) {
+      const ts = Date.parse(ev.timestamp);
+      if (Number.isFinite(ts) && ts >= cutoff) {
+        if (ev.type === 'login_failed' || ev.type === 'login_locked') {
+          failedLoginCount24h += 1;
+        }
+        if (ev.type === 'csrf_blocked') {
+          csrfBlockedCount24h += 1;
+        }
+      }
+    }
+    const now = Date.now();
+    let lockedIpsCount = 0;
+    for (const entry of loginAttempts.values()) {
+      if (entry.lockedUntil > now) lockedIpsCount += 1;
+    }
+    return {
+      failedLoginCount24h,
+      lockedIpsCount,
+      csrfBlockedCount24h,
+      recentSecurityEvents: securityEvents.slice(0, 10),
+    };
+  };
+
+  // Cross-origin CSRF guard on state-changing /api/* requests
+  const extractHostname = (value: string): string | null => {
+    try {
+      const parsed = new URL(value);
+      return parsed.hostname.toLowerCase();
+    } catch {
+      return null;
+    }
+  };
+
+  const getAllowedRequestHosts = (req: express.Request): Set<string> => {
+    const hosts = new Set<string>();
+    const forwardedHost = req.headers['x-forwarded-host'];
+    const rawForwarded = Array.isArray(forwardedHost) ? forwardedHost[0] : forwardedHost;
+    if (typeof rawForwarded === 'string') {
+      for (const h of rawForwarded.split(',')) {
+        const clean = h.trim().split(':')[0]?.toLowerCase();
+        if (clean) hosts.add(clean);
+      }
+    }
+    const hostHeader = req.headers.host;
+    if (typeof hostHeader === 'string') {
+      const clean = hostHeader.trim().split(':')[0]?.toLowerCase();
+      if (clean) hosts.add(clean);
+    }
+    const appUrl = process.env.APP_URL;
+    if (typeof appUrl === 'string' && appUrl.trim()) {
+      const envHost = extractHostname(appUrl.trim());
+      if (envHost) hosts.add(envHost);
+    }
+    return hosts;
+  };
+
+  app.use('/api', (req, res, next) => {
+    if (req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS') {
+      next();
+      return;
+    }
+    const originHeader = req.headers.origin;
+    const refererHeader = req.headers.referer;
+    const checkHeader =
+      typeof originHeader === 'string' && originHeader.trim()
+        ? originHeader.trim()
+        : typeof refererHeader === 'string' && refererHeader.trim()
+          ? refererHeader.trim()
+          : '';
+    if (!checkHeader) {
+      next();
+      return;
+    }
+    const sourceHost = extractHostname(checkHeader);
+    const allowedHosts = getAllowedRequestHosts(req);
+    if (!sourceHost || (allowedHosts.size > 0 && !allowedHosts.has(sourceHost))) {
+      const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+      recordSecurityEvent(
+        'csrf_blocked',
+        clientIp,
+        `Permintaan lintas-asal ditolak (${req.method} ${req.path})`
+      );
+      res.status(403).json({
+        error: 'Permintaan lintas-asal tidak diizinkan demi keamanan aplikasi.',
+      });
+      return;
+    }
     next();
   });
 
@@ -147,6 +290,56 @@ export function createApp() {
   };
 
   const passwordChangeFailures = new Map<string, { failures: number; resetAt: number }>();
+
+  // Global per-IP API rate limiter (excludes lightweight /api/health)
+  const apiBuckets = new Map<string, { count: number; resetAt: number }>();
+  const API_WINDOW_MS = 60_000;
+  const MAX_API_PER_WINDOW = 120;
+  const checkApiRateLimit = (ip: string): boolean => {
+    const now = Date.now();
+    pruneMap(apiBuckets, now);
+    const entry = apiBuckets.get(ip);
+    if (!entry || entry.resetAt <= now) {
+      apiBuckets.set(ip, { count: 1, resetAt: now + API_WINDOW_MS });
+      return true;
+    }
+    if (entry.count >= MAX_API_PER_WINDOW) {
+      return false;
+    }
+    entry.count += 1;
+    return true;
+  };
+
+  app.use('/api', (req, res, next) => {
+    if (req.path === '/health') {
+      next();
+      return;
+    }
+    const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+    if (!checkApiRateLimit(clientIp)) {
+      res.setHeader('Retry-After', '60');
+      res.status(429).json({
+        error: 'Terlalu banyak permintaan dalam waktu singkat. Silakan tunggu sebentar.',
+      });
+      return;
+    }
+    next();
+  });
+
+  const setupBuckets = new Map<string, { count: number; resetAt: number }>();
+  const isSetupRateLimited = (ip: string): boolean => {
+    const now = Date.now();
+    pruneMap(setupBuckets, now);
+    const entry = setupBuckets.get(ip);
+    if (!entry || entry.resetAt <= now) {
+      setupBuckets.set(ip, { count: 1, resetAt: now + LOGIN_LOCKOUT_MS });
+      return false;
+    }
+    if (entry.count >= 10) return true;
+    entry.count += 1;
+    return false;
+  };
+
   const isValidBsiParam = (raw: string): boolean => {
     const clean = raw.trim().replace(/\s+/g, '');
     if (clean.length < 4 || clean.length > 40) return false;
@@ -268,6 +461,11 @@ export function createApp() {
   });
 
   app.post('/api/admin/setup', (req, res) => {
+    const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+    if (isSetupRateLimited(clientIp)) {
+      res.status(429).json({ error: 'Terlalu banyak percobaan aktivasi. Silakan tunggu beberapa menit.' });
+      return;
+    }
     const passcode = typeof req.body?.passcode === 'string' ? req.body.passcode.trim() : '';
     if (passcode.length < 4) {
       res.status(400).json({ error: 'Password admin minimal 4 karakter.' });
@@ -313,6 +511,15 @@ export function createApp() {
     if (!passcode || !verifyAdminPasscode(passcode)) {
       const nextState = recordFailedLogin(clientIp);
       if (nextState.locked) {
+        recordSecurityEvent(
+          'login_locked',
+          clientIp,
+          'Login Admin dikunci 10 menit setelah 2 percobaan gagal'
+        );
+        void sendTelegramAlert(
+          'Peringatan Keamanan: Login Admin Dikunci',
+          `Terdeteksi 2 kali percobaan login Admin gagal dari ${maskIp(clientIp)}. Akses dikunci selama 10 menit.`
+        );
         res.setHeader('Retry-After', String(nextState.retryAfterSeconds));
         res.status(429).json({
           error: ADMIN_LOCKOUT_MESSAGE,
@@ -322,6 +529,11 @@ export function createApp() {
         });
         return;
       }
+      recordSecurityEvent(
+        'login_failed',
+        clientIp,
+        `Percobaan login Admin gagal (sisa ${nextState.remainingAttempts} kali)`
+      );
       res.status(401).json({
         error: `Password admin tidak sesuai. Sisa percobaan: ${nextState.remainingAttempts} kali.`,
         locked: false,
@@ -331,6 +543,7 @@ export function createApp() {
     }
 
     loginAttempts.delete(clientIp);
+    recordSecurityEvent('login_success', clientIp, 'Login Admin berhasil');
     const token = issueAdminToken();
     res.json({ token });
   });
@@ -537,6 +750,15 @@ export function createApp() {
         res.status(400).json({ error: 'File JSON Disiplin tidak valid.' });
         return;
       }
+      const listCandidate = Array.isArray(payload)
+        ? payload
+        : payload.students ?? payload.data ?? payload.records ?? payload.santri;
+      if (Array.isArray(listCandidate) && listCandidate.length > 2000) {
+        res.status(400).json({
+          error: 'Jumlah data dalam file JSON Disiplin melebihi batas maksimal (2.000 entri per unggahan).',
+        });
+        return;
+      }
       const students = await getAllStudents(false);
       const result = importJsonDisiplin(payload, students);
       if (result.error) {
@@ -553,6 +775,7 @@ export function createApp() {
     try {
       const students = await getAllStudents(false);
       const lastSyncedAt = await getLastSyncedAt();
+      const securitySummary = getSecuritySummary();
       const payload: MonitoringStatusResponse = {
         dataSource: isGoogleSheetsConfigured() ? 'google-sheets' : 'csv-cache',
         sheetsConfigured: isGoogleSheetsConfigured(),
@@ -561,6 +784,7 @@ export function createApp() {
         totalStudents: students.length,
         sentryConfigured: isSentryConfigured(),
         telegramConfigured: isTelegramConfigured(),
+        ...securitySummary,
       };
       res.json(payload);
     } catch (err) {
@@ -610,6 +834,11 @@ export function createApp() {
     if (!verifyAdminPasscode(currentPasscode)) {
       const nextFailures = pwEntry && pwEntry.resetAt > now ? pwEntry.failures + 1 : 1;
       passwordChangeFailures.set(clientIp, { failures: nextFailures, resetAt: now + LOGIN_LOCKOUT_MS });
+      recordSecurityEvent(
+        'pw_change_failed',
+        clientIp,
+        `Gagal verifikasi password saat ubah password (${nextFailures}x)`
+      );
       res.status(401).json({ error: 'Password saat ini salah.' });
       return;
     }

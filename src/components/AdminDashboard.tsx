@@ -23,6 +23,7 @@ import {
   RefreshCw,
   Save,
   Search,
+  ShieldCheck,
   Trash2,
   Upload,
   X,
@@ -1635,6 +1636,85 @@ export function AdminDashboard({
                 {savingPassword ? 'Memperbarui...' : 'Perbarui Password'}
               </button>
             </form>
+          </div>
+
+          {/* Failed Login & Security Event Monitoring */}
+          <div className="space-y-4 rounded-xl border border-slate-200 bg-white p-6 lg:col-span-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <ShieldCheck className="h-4 w-4 text-teal-700" />
+                <h2 className="text-sm font-semibold text-slate-900">
+                  Pemantauan Login Gagal & Keamanan
+                </h2>
+              </div>
+              <span className="text-[11px] font-medium text-slate-500">
+                Pencatatan otomatis tanpa menyimpan password
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3">
+                <p className="text-[11px] text-slate-500">Login Gagal (24 Jam)</p>
+                <p className="mt-1 font-mono text-lg font-semibold tabular-nums text-slate-900">
+                  {monitoring?.failedLoginCount24h ?? 0}
+                </p>
+              </div>
+              <div className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3">
+                <p className="text-[11px] text-slate-500">IP Sedang Terkunci</p>
+                <p className="mt-1 font-mono text-lg font-semibold tabular-nums text-slate-900">
+                  {monitoring?.lockedIpsCount ?? 0}
+                </p>
+              </div>
+              <div className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3">
+                <p className="text-[11px] text-slate-500">Akses Lintas-Asal Diblokir</p>
+                <p className="mt-1 font-mono text-lg font-semibold tabular-nums text-slate-900">
+                  {monitoring?.csrfBlockedCount24h ?? 0}
+                </p>
+              </div>
+            </div>
+
+            {monitoring?.recentSecurityEvents && monitoring.recentSecurityEvents.length > 0 ? (
+              <div className="overflow-x-auto rounded-lg border border-slate-200">
+                <table className="min-w-full divide-y divide-slate-200 text-xs">
+                  <thead className="bg-slate-50 text-left text-[11px] font-semibold text-slate-600">
+                    <tr>
+                      <th className="px-3 py-2">Waktu</th>
+                      <th className="px-3 py-2">Kejadian</th>
+                      <th className="px-3 py-2">Sumber</th>
+                      <th className="px-3 py-2">Keterangan</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 bg-white">
+                    {monitoring.recentSecurityEvents.map((ev) => (
+                      <tr key={ev.id}>
+                        <td className="whitespace-nowrap px-3 py-2 font-mono tabular-nums text-slate-600">
+                          {new Date(ev.timestamp).toLocaleString('id-ID')}
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-2 font-medium text-slate-900">
+                          {ev.type === 'login_locked'
+                            ? 'Login Dikunci'
+                            : ev.type === 'login_failed'
+                              ? 'Login Gagal'
+                              : ev.type === 'login_success'
+                                ? 'Login Berhasil'
+                                : ev.type === 'pw_change_failed'
+                                  ? 'Ubah Password Gagal'
+                                  : 'Lintas-Asal Diblokir'}
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-2 font-mono text-slate-600">
+                          {ev.source}
+                        </td>
+                        <td className="px-3 py-2 text-slate-700">{ev.detail}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <p className="rounded-lg border border-dashed border-slate-200 px-4 py-3 text-xs text-slate-500">
+                Belum ada catatan kejadian keamanan pada sesi server ini.
+              </p>
+            )}
           </div>
         </section>
       )}

@@ -357,27 +357,14 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // Non-PII student SPP/HER overrides keyed by BSI
+    // Non-PII student SPP/HER cache keyed by BSI (Read-Only: spreadsheet is the single source of truth)
     match /studentOverrides/{bsi} {
       allow get: if isValidBsi(bsi);
       allow list: if isAdmin();
 
-      allow create: if isAdmin() && isValidBsi(bsi) && isValidStudentOverrideDoc(incoming(), bsi);
-
-      allow update: if isAdmin() &&
-        isValidBsi(bsi) &&
-        isValidStudentOverrideDoc(incoming(), bsi) &&
-        incoming().bsi == existing().bsi &&
-        incoming().diff(existing()).affectedKeys().hasOnly([
-          'payments',
-          'herKelas',
-          'sudahHer',
-          'herNaikKelas',
-          'updatedBy',
-          'updatedAt'
-        ]);
-
-      allow delete: if isAdmin() && isValidBsi(bsi);
+      allow create: if false;
+      allow update: if false;
+      allow delete: if false;
     }
 
     // Global Sync Heartbeat (no PII)
