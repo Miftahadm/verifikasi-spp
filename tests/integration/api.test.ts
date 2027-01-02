@@ -518,7 +518,7 @@ describe('adm 2027 API Integration Tests (Walsan & Admin)', () => {
     expect(blockedValid.body.error).toBe("Mohon ma'af, ini hanya untuk Admin. Terima kasih");
   });
 
-  it('protects and returns realtime Laporan Terkini financial summary from BAYAR_SPP_c5a22202', async () => {
+  it('protects and returns realtime Laporan Terkini financial summary from BAYAR_SPP_09c2c46f', async () => {
     const unauthRes = await request(app).get('/api/admin/laporan-terkini');
     expect(unauthRes.status).toBe(401);
 
@@ -526,10 +526,10 @@ describe('adm 2027 API Integration Tests (Walsan & Admin)', () => {
       .get('/api/admin/laporan-terkini?refresh=1')
       .set('Authorization', `Bearer ${adminToken}`);
     expect(reportRes.status).toBe(200);
-    expect(reportRes.body.activeSeedName).toBe('BAYAR_SPP_c5a22202');
+    expect(reportRes.body.activeSeedName).toBe('BAYAR_SPP_09c2c46f');
     expect(reportRes.body.summary.totalStudents).toBeGreaterThan(400);
-    expect(reportRes.body.summary.totalAkumulasiSppRp).toBe(3047900000);
-    expect(reportRes.body.summary.totalTunggakanRp).toBe(293300000);
+    expect(reportRes.body.summary.totalAkumulasiSppRp).toBe(3096000000);
+    expect(reportRes.body.summary.totalTunggakanRp).toBe(245200000);
     expect(reportRes.body.summary.totalSaldoCashlessRp).toBe(34387008);
     expect(reportRes.body.monthlyBreakdown).toHaveLength(12);
     expect(reportRes.body.classBreakdown.length).toBeGreaterThan(10);

@@ -96,7 +96,7 @@ function getStoreFile(): string {
   return path.join(getDataDir(), 'spp-store.json');
 }
 
-export const CSV_SEED_FILE = 'BAYAR_SPP_c5a22202';
+export const CSV_SEED_FILE = 'BAYAR_SPP_09c2c46f';
 
 function getCsvSeedPath(): string {
   return path.resolve(process.cwd(), 'public', 'assets', 'aistudio', CSV_SEED_FILE);
@@ -376,26 +376,42 @@ export function getActiveSeedName(): string {
 }
 
 export async function fetchOptionalSheetValues(tabName: string): Promise<string[][] | null> {
-  if (!isGoogleSheetsConfigured()) {
-    return null;
-  }
-  const spreadsheetId = process.env.GOOGLE_SHEETS_ID?.trim();
-  if (!spreadsheetId) {
-    return null;
+  if (isGoogleSheetsConfigured()) {
+    const spreadsheetId = process.env.GOOGLE_SHEETS_ID?.trim();
+    if (spreadsheetId) {
+      try {
+        const sheets = createSheetsClient();
+        const safeTab = tabName.replace(/'/g, "''");
+        const response = await sheets.spreadsheets.values.get({
+          spreadsheetId,
+          range: `'${safeTab}'!A1:Z5000`,
+        });
+        const values = (response.data.values ?? []) as string[][];
+        if (values.length > 0) {
+          return values;
+        }
+      } catch {
+        // Fall back to local CSV seed below
+      }
+    }
   }
 
-  try {
-    const sheets = createSheetsClient();
-    const safeTab = tabName.replace(/'/g, "''");
-    const response = await sheets.spreadsheets.values.get({
-      spreadsheetId,
-      range: `'${safeTab}'!A1:Z5000`,
-    });
-    const values = (response.data.values ?? []) as string[][];
-    return values.length > 0 ? values : null;
-  } catch {
-    return null;
+  if (tabName === 'BSI' || tabName === 'Transaksi') {
+    try {
+      const csvPath = getCsvSeedPath();
+      if (fs.existsSync(csvPath)) {
+        const raw = fs.readFileSync(csvPath, 'utf-8');
+        const matrix = parseCsvMatrix(raw);
+        if (matrix.length > 0 && matrix[0].length > 48) {
+          return matrix.map((row) => row.slice(48, 58));
+        }
+      }
+    } catch {
+      // ignore
+    }
   }
+
+  return null;
 }
 
 export async function findStudentByBsi(rawQuery: string): Promise<WalsanSantriResult | null> {

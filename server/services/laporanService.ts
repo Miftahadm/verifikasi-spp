@@ -166,10 +166,12 @@ export function extractBsiColJSaldo(matrix: string[][] | null | undefined): {
       saldoTerkiniColJHeader: '',
     };
   }
-  const COL_J_INDEX = 9;
+  const headerRow = matrix[0] || [];
+  let colIndex = headerRow.findIndex((h) => /saldo terkini|kolom j/i.test(String(h)));
+  if (colIndex < 0) colIndex = 9;
   const ROW_2_INDEX = 1;
-  const headerRaw = String(matrix[0]?.[COL_J_INDEX] ?? '').trim();
-  const raw = String(matrix[ROW_2_INDEX]?.[COL_J_INDEX] ?? '').trim();
+  const headerRaw = String(headerRow[colIndex] ?? '').trim();
+  const raw = String(matrix[ROW_2_INDEX]?.[colIndex] ?? '').trim();
 
   if (
     raw &&
@@ -597,7 +599,7 @@ export async function buildLaporanTerkini(forceRefresh = false): Promise<Laporan
       rowCount: activeTransactions.length,
       note: usingLiveTransaksi
         ? 'Arus transaksi terhubung ke Google Sheets dan diberi label sumber "BSI".'
-        : 'CSV yang diunggah hanya berisi 1 sheet (Sheet1). Aktivitas pembayaran diekstrak dari tanggal bayar pada Sheet1; sumber transaksi "BSI" otomatis aktif saat Google Sheets terhubung.',
+        : `File "${activeSeedName}" hanya berisi 1 sheet (Sheet1). Aktivitas pembayaran diekstrak dari tanggal bayar pada ${activeSeedName}; transaksi mutasi berlabel sumber "BSI" otomatis aktif saat tab "BSI" Google Sheets terhubung.`,
     },
     {
       name: 'BSI',
@@ -606,7 +608,7 @@ export async function buildLaporanTerkini(forceRefresh = false): Promise<Laporan
       rowCount: bsiSync.liveSheetConnected ? bsiSync.liveSheetRowCount : totalWithBsi,
       note: bsiSync.liveSheetConnected
         ? 'Terhubung langsung ke tab "BSI" di Google Sheets (Saldo Terkini membaca sel BSI!J2).'
-        : 'CSV yang diunggah hanya berisi 1 sheet (Sheet1). Sel J2 di Sheet1 berisi "01100984" (kolom "AKSES MSS", bukan saldo rekening bank), sehingga Saldo Terkini menggunakan Total Saldo Cashless dari Kolom AQ Sheet1 sampai tab "BSI" Google Sheets terhubung.',
+        : `Data rekening BSI, BSIVA, SiCashless, dan Saldo Cashless diambil dari "${activeSeedName}". File CSV ini hanya berisi 1 sheet (Sheet1) sehingga sel J2 adalah "01100984" (kolom "AKSES MSS", bukan saldo bank). Untuk mutasi debet/kredit & saldo BSI!J2 asli, unggah ekspor CSV khusus tab "BSI" atau hubungkan Google Sheets.`,
     },
   ];
 

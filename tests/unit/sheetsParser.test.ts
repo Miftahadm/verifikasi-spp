@@ -51,7 +51,7 @@ describe('Google Sheets & CSV Parser Unit Tests', () => {
   });
 
   it('parses the full production SPP CSV dataset without trailing empty rows', () => {
-    const csvPath = path.resolve(process.cwd(), 'public', 'assets', 'aistudio', 'BAYAR_SPP_c5a22202');
+    const csvPath = path.resolve(process.cwd(), 'public', 'assets', 'aistudio', 'BAYAR_SPP_d513c781');
     const content = fs.readFileSync(csvPath, 'utf-8');
     const matrix = parseCsvMatrix(content);
     const parsed = parseMatrixToRecords(matrix);

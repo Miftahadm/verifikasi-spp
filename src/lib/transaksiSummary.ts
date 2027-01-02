@@ -126,7 +126,7 @@ export function computeTransaksiSummary(
   const activeSpreadsheetLabel =
     report.dataSource === 'google-sheets'
       ? 'Google Sheets (Live)'
-      : report.activeSeedName || 'BAYAR_SPP_c5a22202';
+      : report.activeSeedName || 'BAYAR_SPP_d513c781';
 
   if (report.bsiSync.saldoTerkiniColJ !== null) {
     saldoTerkiniRp = report.bsiSync.saldoTerkiniColJ;

@@ -304,7 +304,7 @@ export function TransaksiTerbaruDashboard({
   const activeSourceName =
     report.dataSource === 'google-sheets'
       ? 'Google Sheets'
-      : report.activeSeedName || 'BAYAR_SPP_c5a22202';
+      : report.activeSeedName || 'BAYAR_SPP_d513c781';
   const liveTransaksiConnected = Boolean(
     report.sheets.find((s) => s.name === 'BSI')?.connected ||
       report.sheets.find((s) => s.name === 'Transaksi')?.connected
